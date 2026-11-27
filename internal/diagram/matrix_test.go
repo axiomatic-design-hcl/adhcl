@@ -19,14 +19,26 @@ func TestMatrixShowsDeclaredInfluence(t *testing.T) {
 		if matrix.Classification != "decoupled" {
 			t.Fatalf("classification: %s", matrix.Classification)
 		}
-		for _, row := range matrix.Rows {
-			for _, cell := range row.Cells {
-				if row.FR.ID == "fr.accept_scan" && cell.DP == "dp.batch_counter" && cell.Symbol == "0" && cell.Explanation != "" {
-					return
+		if cell := matrixCell(t, matrix, "fr.accept_scan", "dp.batch_counter"); cell.Symbol != "0" || cell.Explanation == "" {
+			t.Fatalf("missing justified zero in master matrix: %+v", cell)
+		}
+		return
+	}
+	t.Fatal("master matrix missing")
+}
+
+// matrixCell returns the cell of one FR and one DP from the grid parts of a matrix.
+func matrixCell(t *testing.T, m Matrix, fr, dp string) GridCell {
+	t.Helper()
+	for _, grid := range m.Grid {
+		for _, row := range grid.Rows {
+			for i, column := range grid.Columns {
+				if row.Ref.ID == fr && column.Ref.ID == dp {
+					return row.Cells[i]
 				}
 			}
 		}
-		t.Fatal("missing justified zero in master matrix")
 	}
-	t.Fatal("master matrix missing")
+	t.Fatalf("%s: no cell for %s and %s", m.Scope, fr, dp)
+	return GridCell{}
 }

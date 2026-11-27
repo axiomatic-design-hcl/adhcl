@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- `adhcl diagram` has a new "Systems engineering" tab. It draws fourteen standard diagrams from the model: domain mapping matrix, design structure matrix, multi-domain matrix, requirement diagram, functional decomposition tree, requirements traceability matrix, verification cross-reference matrix, allocation matrix, module structure diagram, module dependency N² chart, change propagation matrix, trade study table, measures tree, and module junction diagram. Each diagram has an "About this diagram" block that says what it is, how to use it, and who reads it. The guide explains each term.
+- The start tab names the one thing to look at first, for example an unresolved matrix.
+- A matrix with more than 40 rows or columns is split by top-level branch. No row or column is lost.
+
+### Changed
+
+- A matrix with a design order shows its rows and columns in that order.
+- The trace map draws influence lines only for the selected DP. The impact panel links each record to its home row.
+- Map boxes show the full ID on two lines, and module boxes list the DPs that they realize.
+- A missing value shows one dashed tag with the text inside it.
+
+### Fixed
+
+- No tab is wider than the screen at 390 px. Matrix notes sit above the matrix, and wide tables scroll with an edge shadow.
+- Map boxes outside the selected impact keep a text contrast of 4.5:1 or more.
+
 ## v0.2.1
 
 ### Changed

@@ -159,6 +159,7 @@ func TestAcceptance(t *testing.T) {
 		{"failed expectation exits one", acceptanceFailedExpectation},
 		{"release examples exit zero", acceptanceReleaseExamples},
 		{"diagram delivery", acceptanceDiagram},
+		{"systems engineering diagrams", acceptanceSystemsDiagrams},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

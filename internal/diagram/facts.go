@@ -166,7 +166,37 @@ func (b *builder) openItems(page Page) []OpenItem {
 		}
 	}
 	items = append(items, OpenItem{Text: "Assumptions not yet validated", Count: open, Target: "r-assumptions"})
-	return append(items, OpenItem{Text: "Evidence records", Count: len(b.core.Evidence), Target: "r-evidence"})
+	return append(items, OpenItem{Text: "Evidence records", Count: len(b.core.Evidence), Target: evidenceTarget})
+}
+
+// nextStep names the one thing that the reader should look at first, or nil when
+// nothing is open.
+func (b *builder) nextStep(page Page) *Fact {
+	if page.Errors > 0 {
+		return &Fact{Label: labelTool, Parts: []Part{txt(fmt.Sprintf("The tool reported %s. ", plural(page.Errors, "error", "errors"))), link("#findings", "Fix them first")}}
+	}
+	for _, m := range []*Matrix{page.TopLevel, masterOf(page.Matrices)} {
+		if m != nil && m.Classification == string(assessment.Unresolved) {
+			text := fmt.Sprintf("The %s is unresolved: %s unknown. ", matrixName(m), plural(m.Unknown, "cell is", "cells are"))
+			return &Fact{Label: labelTool, Parts: []Part{txt(text), link("#"+m.Anchor, "See the matrix")}}
+		}
+	}
+	for _, item := range page.Open {
+		if item.Count > 0 && item.Target != evidenceTarget {
+			return &Fact{Label: labelTool, Parts: []Part{txt(fmt.Sprintf("%s: %d. ", item.Text, item.Count)), link("#"+item.Target, "Open the list")}}
+		}
+	}
+	return nil
+}
+
+// evidenceTarget is the open item that counts records, not open problems.
+const evidenceTarget = "r-evidence"
+
+func matrixName(m *Matrix) string {
+	if m.Master {
+		return "master matrix"
+	}
+	return "top-level matrix"
 }
 
 func (b *builder) risks(page Page) []Fact {
@@ -265,6 +295,7 @@ func (b *builder) tabs(page Page) []Tab {
 		tabTrace:        "Trace map, change impact list, trace table",
 		tabRisks:        fmt.Sprintf("%s, %s, %s", plural(len(l.Assumptions), "assumption", "assumptions"), plural(len(page.Couplings), "coupling record", "coupling records"), plural(len(page.Findings), "finding", "findings")),
 		tabGuide:        "Axiomatic Design cheat sheet and page legend",
+		tabSystems:      page.Systems.dataCount(),
 	}
 	for i := range tabs {
 		tabs[i].Has = has[tabs[i].ID]

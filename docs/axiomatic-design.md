@@ -222,6 +222,30 @@ Rows are outcomes and columns are controls. This proposed influence model is not
 
 DP1 selects the input and output. DP2 supplies the result read by DP3. DP4 reads the view model but does not derive findings. DP5 treats the rendered page as bytes. Under these conditions the model is decoupled: establish DP1, DP2, DP3, and DP4 in that order; DP5 depends on DP1. Shared process and output failures remain risks. The [diagram plan](plans/diagram-implementation-plan.md) records the scope and acceptance scenarios.
 
+### Systems engineering diagrams
+
+The [systems engineering diagrams plan](plans/systems-engineering-diagrams-plan.md) adds fourteen standard diagrams to the page. It decomposes FR3 and DP3. The proposed criteria and controls are:
+
+| FR | Outcome | DP |
+|---|---|---|
+| FR3.1 | Each diagram says what it is, how to use it, and who reads it. | DP3.1 holds the fixed text of each diagram in one table, `systems_text.go`. |
+| FR3.2 | Every matrix uses one accessible form and keeps every row and column. | DP3.2 is the general matrix view `GridMatrix`, its template, and the size guard, `grid.go`. |
+| FR3.3 | Trees and graphs have no overlapping boxes, and each edge ends on its two boxes. | DP3.3 is two model-free layouts, `layout_tree.go` and `layout_graph.go`. |
+| FR3.4 | Each diagram shows only links that the model declares or the tool derives. | DP3.4 is one pure builder for each diagram, `systems_*.go`. |
+| FR3.5 | The reader finds each diagram from one index, also when it extends a view on another tab. | DP3.5 is the systems tab, its index cards, and the `se-dN` anchors. |
+
+| | DP3.1 | DP3.2 | DP3.3 | DP3.4 | DP3.5 |
+|---|---|---|---|---|---|
+| FR3.1 | X | 0 | 0 | 0 | 0 |
+| FR3.2 | 0 | X | 0 | 0 | 0 |
+| FR3.3 | 0 | 0 | X | 0 | 0 |
+| FR3.4 | 0 | X | X | X | 0 |
+| FR3.5 | X | 0 | 0 | X | X |
+
+The builders emit `GridMatrix` values and use the layouts, so DP3.2 and DP3.3 come before DP3.4. The index reads the fixed text and asks each view whether it has data, so DP3.5 comes last. The model is decoupled in the order DP3.1, DP3.2, DP3.3, DP3.4, DP3.5.
+
+Inside DP3.4 the fourteen builders form one uncoupled sibling set. Each builder reads the assessment result and the shared indexes, and no builder reads the output of another. A change to one diagram therefore cannot change another diagram. Two pairs show the same data on purpose: the change propagation matrix and the change impact table read the same impact sets, and the junction diagram and the junction table read the same classifications. They cannot disagree because they share the source, not because one copies the other.
+
 ## Composition and change control
 
 An S junction combines independently achieved outcomes. A C junction enforces a required design sequence. An F junction exposes coupled iteration. These meanings adapt the paper's integration model without requiring a centralized runtime service.

@@ -11,6 +11,7 @@ const (
 	tabEngineering  = "engineering"
 	tabTrace        = "trace"
 	tabRisks        = "risks"
+	tabSystems      = "systems"
 	tabGuide        = "guide"
 )
 
@@ -37,6 +38,7 @@ var tabDefinitions = []Tab{
 	{ID: tabEngineering, Title: "Engineering view", Reader: "Software engineer", Question: "What do we build, and in which order does it run?", Kicker: "Engineering view · Process domain", Heading: "Components and operating flow", Lede: "What the team builds for each design choice, and in which order it runs."},
 	{ID: tabTrace, Title: "Trace and impact", Reader: "Architect, tester", Question: "If one design choice changes, what else can change?", Kicker: "Trace and impact · All domains", Heading: "Trace map and change impact", Lede: "Follow the links from needs to requirements, design choices, and modules. See what a change can affect."},
 	{ID: tabRisks, Title: "Risks and evidence", Reader: "Program manager", Question: "What is still open, and which proof is missing?", Kicker: "Risks and evidence", Heading: "Open questions and remaining risk", Lede: "What the model does not yet prove, and what a change can break."},
+	{ID: tabSystems, Title: "Systems engineering", Reader: "Systems engineer, tester, reviewer", Question: "Which standard SE diagrams describe this design?", Kicker: "Systems engineering · All domains", Heading: "Systems engineering diagrams", Lede: "Fourteen standard diagrams of systems engineering, drawn from the same model. Each diagram says what it is, how to use it, and who reads it."},
 	{ID: tabGuide, Title: "Guide", Reader: "Every reader", Question: "What do FR, DP, X, and \"decoupled\" mean?", Kicker: "Appendix", Heading: "Guide to Axiomatic Design and this page", Lede: "A short cheat sheet. It explains the terms, the matrix symbols, and the labels on every tab."},
 }
 

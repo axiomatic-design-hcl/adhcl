@@ -14,14 +14,15 @@ var assets embed.FS
 // The functions return template.HTML only for markup that they build from escaped
 // text, so model text cannot inject markup.
 var funcs = template.FuncMap{
-	"wbr":    wbr,
-	"ref":    renderRef,
-	"refs":   func(rs []Ref) template.HTML { return joinRefs(rs, "<br>") },
-	"inline": func(rs []Ref) template.HTML { return joinRefs(rs, ", ") },
-	"tag":    tag,
-	"gap": func(s string) template.HTML {
-		return template.HTML(`<span class="none">` + string(tag(labelGap)) + " " + template.HTMLEscapeString(s) + `</span>`)
-	},
+	"wbr":     wbr,
+	"ref":     renderRef,
+	"refs":    func(rs []Ref) template.HTML { return joinRefs(rs, "<br>") },
+	"inline":  func(rs []Ref) template.HTML { return joinRefs(rs, ", ") },
+	"tag":     tag,
+	"gap":     gapTag,
+	"tab":     tabByID,
+	"diagram": diagramInfo,
+	"seTerms": func() []SETerm { return seTerms },
 	"none": func(s string) template.HTML {
 		return template.HTML(`<span class="none">` + template.HTMLEscapeString(s) + `</span>`)
 	},
@@ -76,6 +77,21 @@ func tag(label string) template.HTML {
 		class = "source"
 	}
 	return template.HTML(`<span class="tag ` + class + `">` + template.HTMLEscapeString(label) + `</span>`)
+}
+
+// gapTag shows one gap tag around its text. Screen readers also hear the label.
+func gapTag(s string) template.HTML {
+	return template.HTML(`<span class="tag gap say"><span class="sr">` + labelGap + `: </span>` + template.HTMLEscapeString(s) + `</span>`)
+}
+
+// tabByID finds a tab by its ID, so templates do not depend on the tab order.
+func tabByID(tabs []Tab, id string) Tab {
+	for _, t := range tabs {
+		if t.ID == id {
+			return t
+		}
+	}
+	panic("diagram: unknown tab " + id)
 }
 
 // Render writes one self-contained page. Only the fixed, embedded assets are trusted.

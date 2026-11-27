@@ -36,19 +36,31 @@ type TraceMap struct {
 	Rules                 []int
 }
 type Node struct {
-	ID, DisplayID, Kind, Text, Line1, Line2 string
-	X, Y, Row                               int
-	Selectable                              bool
+	ID, Kind, Text string
+	Lines          []NodeLine
+	X, Y, Row      int
+	Selectable     bool
 }
+
+// NodeLine is one text line of a box, at DY below the top of the box.
+type NodeLine struct {
+	Text string
+	DY   int
+	ID   bool
+}
+
+// Link is one edge of the trace map. Shown marks an influence edge of the DP that the
+// map selects first, so the map shows it when the script does not run.
 type Link struct {
 	From, To, Path, Kind, Label string
 	LabelX, LabelY              int
+	Shown                       bool
 }
 
 // buildTraceMap places the leaf FRs of the master matrix with their needs, DPs,
 // modules, PVs, and scenarios. A need links to each leaf FR that has it as an
 // effective need, so inherited needs show on the map.
-func buildTraceMap(res validate.Result, impacts []assessment.Impact, needs map[model.ID]assessment.NeedTrace) TraceMap {
+func buildTraceMap(res validate.Result, impacts []assessment.Impact, needs map[model.ID]assessment.NeedTrace, initial string) TraceMap {
 	trace := TraceMap{Width: columnCount * columnStep, NodeWidth: nodeWidth, NodeHeight: nodeHeight, RuleStart: columnStep, RuleEnd: 2*columnStep + nodeWidth}
 	for column := range trace.Columns {
 		trace.Columns[column] = column * columnStep
@@ -59,7 +71,7 @@ func buildTraceMap(res validate.Result, impacts []assessment.Impact, needs map[m
 		return trace
 	}
 	positions, next := placeNodes(&trace, res, master, impacts, needs)
-	routeLinks(&trace, res, master, positions, needs)
+	routeLinks(&trace, res, master, positions, needs, initial)
 	trace.Height = traceMapHeight(next)
 	return trace
 }
@@ -89,12 +101,7 @@ func placeNodes(trace *TraceMap, res validate.Result, master *assessment.ScopeRe
 		if row >= next[column] {
 			next[column] = row + 1
 		}
-		line1, line2 := wrap(text)
-		display := id
-		if runes := []rune(id); len(runes) > maxIDRunes {
-			display = string(runes[:maxIDRunes-1]) + "…"
-		}
-		node := Node{ID: id, DisplayID: display, Kind: kind, Text: text, Line1: line1, Line2: line2, X: column * columnStep, Y: rowStart + row*rowStep, Row: row, Selectable: selectable}
+		node := Node{ID: id, Kind: kind, Text: text, Lines: boxLines(id, text), X: column * columnStep, Y: rowStart + row*rowStep, Row: row, Selectable: selectable}
 		trace.Nodes = append(trace.Nodes, node)
 		positions[id] = node
 	}
@@ -150,7 +157,7 @@ func placeNodes(trace *TraceMap, res validate.Result, master *assessment.ScopeRe
 				break
 			}
 		}
-		add(3, string(module.ID), "Module", "", row, false)
+		add(3, string(module.ID), "Module", realizesText(res.Snapshot.Modules[module.ID]), row, false)
 	}
 	for _, variable := range core.PVs {
 		row := next[3]
@@ -181,7 +188,7 @@ func placeNodes(trace *TraceMap, res validate.Result, master *assessment.ScopeRe
 	return positions, next
 }
 
-func routeLinks(trace *TraceMap, res validate.Result, master *assessment.ScopeResult, positions map[string]Node, needs map[model.ID]assessment.NeedTrace) {
+func routeLinks(trace *TraceMap, res validate.Result, master *assessment.ScopeResult, positions map[string]Node, needs map[model.ID]assessment.NeedTrace, initial string) {
 	core := res.Snapshot.Graph.Core
 	link := func(from, to, kind, label string) {
 		source, sourceExists := positions[from]
@@ -209,7 +216,7 @@ func routeLinks(trace *TraceMap, res validate.Result, master *assessment.ScopeRe
 			mid := (x1 + x2) / 2
 			path = fmt.Sprintf("M %d %d C %d %d %d %d %d %d", x1, y1, mid, y1, mid, y2, x2, y2)
 		}
-		trace.Links = append(trace.Links, Link{From: from, To: to, Path: path, Kind: kind, Label: label, LabelX: (x1 + x2) / 2, LabelY: (y1 + y2) / 2})
+		trace.Links = append(trace.Links, Link{From: from, To: to, Path: path, Kind: kind, Label: label, LabelX: (x1 + x2) / 2, LabelY: (y1 + y2) / 2, Shown: kind == "influence" && from == initial})
 	}
 	for _, fr := range master.Matrix.FRs {
 		for _, need := range needs[fr].Needs {
@@ -318,4 +325,62 @@ func wrap(s string) (string, string) {
 		lines[row] = candidate
 	}
 	return lines[0], lines[1]
+}
+
+// Box text positions, measured from the top of a box.
+const (
+	idLineDY     = 24
+	idLineStep   = 16
+	textLineGap  = 24
+	textLineStep = 20
+)
+
+// boxLines gives the text lines of a box: the full ID on one or two lines, then up to
+// two lines of text.
+func boxLines(id, text string) []NodeLine {
+	var lines []NodeLine
+	dy := idLineDY
+	for _, part := range wrapID(id) {
+		lines = append(lines, NodeLine{Text: part, DY: dy, ID: true})
+		dy += idLineStep
+	}
+	dy += textLineGap - idLineStep
+	first, second := wrap(text)
+	for _, line := range []string{first, second} {
+		if line != "" {
+			lines = append(lines, NodeLine{Text: line, DY: dy})
+		}
+		dy += textLineStep
+	}
+	return lines
+}
+
+// wrapID splits a long ID after its last separator that fits on the first line, so
+// the ID stays whole. Only an ID longer than two lines is cut.
+func wrapID(id string) []string {
+	runes := []rune(id)
+	if len(runes) <= maxIDRunes {
+		return []string{id}
+	}
+	split := strings.LastIndexAny(string(runes[:maxIDRunes]), "._")
+	if split <= 0 {
+		split = maxIDRunes - 1
+	}
+	first, rest := string(runes[:split+1]), []rune(string(runes[split+1:]))
+	if len(rest) > maxIDRunes {
+		rest = append(rest[:maxIDRunes-1], '…')
+	}
+	return []string{first, string(rest)}
+}
+
+// realizesText is the body of a module box: the DPs that the module realizes.
+func realizesText(dps []model.ID) string {
+	if len(dps) == 0 {
+		return ""
+	}
+	ids := make([]string, 0, len(dps))
+	for _, dp := range dps {
+		ids = append(ids, string(dp))
+	}
+	return "Realizes " + strings.Join(ids, ", ")
 }

@@ -115,3 +115,24 @@ func TestMapNodesDoNotOverlap(t *testing.T) {
 		}
 	}
 }
+
+func TestGapCellRendersOneTag(t *testing.T) {
+	// Given a missing value
+	// When the page renders its gap form
+	got := string(gapTag("None"))
+	// Then one dashed tag holds the text, and screen readers hear the label once
+	if strings.Count(got, `class="tag`) != 1 || !strings.Contains(got, "None</span>") || strings.Count(got, labelGap) != 1 {
+		t.Fatalf("gap form: %s", got)
+	}
+}
+
+func TestLongBoxIDWrapsBeforeItIsCut(t *testing.T) {
+	// Given a module ID longer than one box line
+	id := "module.candidate_selection_registry"
+	// When the box lines are built
+	lines := boxLines(id, "Realizes dp.selection")
+	// Then the ID keeps every character on two lines, above the body text
+	if !lines[0].ID || !lines[1].ID || lines[0].Text+lines[1].Text != id || lines[2].Text != "Realizes dp.selection" {
+		t.Fatalf("box lines: %+v", lines)
+	}
+}

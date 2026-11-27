@@ -34,6 +34,8 @@ type Page struct {
 	Trace                                            []TraceRow
 	Open                                             []OpenItem
 	Risks                                            []Fact
+	NextStep                                         *Fact
+	Systems                                          Systems
 	Findings                                         []Finding
 	FindingGroups                                    []FindingGroup
 	Codes                                            []CodeGuide
@@ -58,23 +60,25 @@ type Ref struct {
 
 // builder holds the indexes that every part of the page reads.
 type builder struct {
-	res      validate.Result
-	core     *model.Core
-	graph    *model.Graph
-	aliases  map[model.ID]string
-	anchors  map[model.ID]bool
-	needs    map[model.ID]assessment.NeedTrace
-	scopes   map[model.ID]*assessment.ScopeResult
-	frs      map[model.ID]*model.FR
-	dps      map[model.ID]*model.DP
-	parentFR map[model.ID]model.ID // FR -> first FR that its parent DP controls
-	numbers  map[model.ID]string   // FR and DP -> hierarchy number
-	depths   map[model.ID]int      // sibling set scope -> level, from 1
+	res         validate.Result
+	core        *model.Core
+	graph       *model.Graph
+	aliases     map[model.ID]string
+	anchors     map[model.ID]bool
+	needs       map[model.ID]assessment.NeedTrace
+	scopes      map[model.ID]*assessment.ScopeResult
+	frs         map[model.ID]*model.FR
+	dps         map[model.ID]*model.DP
+	parentFR    map[model.ID]model.ID // FR -> first FR that its parent DP controls
+	numbers     map[model.ID]string   // FR and DP -> hierarchy number
+	depths      map[model.ID]int      // sibling set scope -> level, from 1
+	criterionFR map[model.ID]model.ID // criterion -> the FR that holds it
+	impacts     []assessment.Impact   // change impact of each master DP
 }
 
 func newBuilder(res validate.Result) *builder {
 	graph := res.Snapshot.Graph
-	b := &builder{res: res, core: &graph.Core, graph: graph, aliases: map[model.ID]string{}, anchors: map[model.ID]bool{}, scopes: map[model.ID]*assessment.ScopeResult{}, frs: map[model.ID]*model.FR{}, dps: map[model.ID]*model.DP{}, parentFR: map[model.ID]model.ID{}, numbers: map[model.ID]string{}, depths: map[model.ID]int{}}
+	b := &builder{res: res, core: &graph.Core, graph: graph, aliases: map[model.ID]string{}, anchors: map[model.ID]bool{}, scopes: map[model.ID]*assessment.ScopeResult{}, frs: map[model.ID]*model.FR{}, dps: map[model.ID]*model.DP{}, parentFR: map[model.ID]model.ID{}, numbers: map[model.ID]string{}, depths: map[model.ID]int{}, criterionFR: map[model.ID]model.ID{}, impacts: assessment.Impacts(res.Snapshot, res.Scopes)}
 	b.needs = assessment.EffectiveNeeds(b.core)
 	for _, declaration := range b.core.Declarations() {
 		b.anchors[declaration.ID] = declaration.ID != graph.Design
@@ -85,8 +89,12 @@ func newBuilder(res validate.Result) *builder {
 		}
 	}
 	for i := range b.core.FRs {
-		b.frs[b.core.FRs[i].ID] = &b.core.FRs[i]
-		headers(b.core.FRs[i].Header)
+		fr := &b.core.FRs[i]
+		b.frs[fr.ID] = fr
+		headers(fr.Header)
+		for _, criterion := range fr.Criteria {
+			b.criterionFR[criterion.ID] = fr.ID
+		}
 	}
 	for i := range b.core.DPs {
 		b.dps[b.core.DPs[i].ID] = &b.core.DPs[i]
@@ -162,7 +170,7 @@ func Build(res validate.Result) (Page, error) {
 		return Page{}, errors.New("core assessment is blocked")
 	}
 	b := newBuilder(res)
-	page := Page{ID: string(b.graph.Design), Version: res.ToolVersion, Candidate: res.Candidate, Context: res.Context, Impacts: assessment.Impacts(res.Snapshot, res.Scopes)}
+	page := Page{ID: string(b.graph.Design), Version: res.ToolVersion, Candidate: res.Candidate, Context: res.Context, Impacts: b.impacts}
 	for _, design := range b.core.Designs {
 		if design.ID == b.graph.Design {
 			page.Boundary = design.Boundary
@@ -212,17 +220,25 @@ func Build(res validate.Result) (Page, error) {
 	page.Health = b.health(page)
 	page.Summary = b.summary(page)
 	page.Open = b.openItems(page)
+	page.NextStep = b.nextStep(page)
 	page.Risks = b.risks(page)
 	page.Guide = b.guideExamples(page)
+	page.Systems = b.systems(page)
 	page.Tabs = b.tabs(page)
-	for _, impact := range page.Impacts {
+	page.DefaultImpact = defaultImpact(page.Impacts)
+	page.Map = buildTraceMap(res, page.Impacts, b.needs, page.DefaultImpact)
+	return page, nil
+}
+
+// defaultImpact is the DP that the trace map selects first: the first DP that
+// affects more than one FR.
+func defaultImpact(impacts []assessment.Impact) string {
+	for _, impact := range impacts {
 		if len(impact.Affected) > 1 {
-			page.DefaultImpact = impact.DP
-			break
+			return impact.DP
 		}
 	}
-	page.Map = buildTraceMap(res, page.Impacts, b.needs)
-	return page, nil
+	return ""
 }
 
 // files returns the distinct file names of the authored records, sorted.

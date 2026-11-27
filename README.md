@@ -44,7 +44,26 @@ adhcl -h
 
 `adhcl diagram` uses the same assessment and produces one self-contained HTML page. It writes to stdout by default. Use `-o FILE`, `--output FILE`, or `--output=FILE` to replace a file instead. The output directory must already exist. The command preserves the permissions of an existing file. A new file has permissions `0644`. A blocked assessment writes its report to stderr and leaves an existing output file unchanged.
 
-The page has one tab for each reader: start, business, product, architecture, engineering, trace and impact, risks and evidence, and a guide to the method. Each record has one home row, and every other mention links to it. The tabs need JavaScript. Without JavaScript, the page shows all tabs in order.
+The page has one tab for each reader: start, business, product, architecture, engineering, trace and impact, risks and evidence, systems engineering, and a guide to the method. Each record has one home row, and every other mention links to it. The tabs need JavaScript. Without JavaScript, the page shows all tabs in order.
+
+The systems engineering tab draws fourteen standard diagrams from the same model. Each diagram says what it is, how to use it, and who reads it. Four of them extend a view on another tab, and the index links there.
+
+- D1 domain mapping matrix (the master matrix on the architecture tab)
+- D2 design structure matrix
+- D3 multi-domain matrix
+- D4 requirement diagram
+- D5 functional decomposition tree
+- D6 requirements traceability matrix (on the trace tab)
+- D7 verification cross-reference matrix
+- D8 allocation matrix
+- D9 module structure diagram
+- D10 module dependency N² chart
+- D11 change propagation matrix (on the trace tab)
+- D12 trade study table
+- D13 measures tree
+- D14 module junction diagram (on the engineering tab)
+
+The names describe the form of each diagram. The page is not a SysML model file.
 
 Use these options with `validate` and `diagram`:
 

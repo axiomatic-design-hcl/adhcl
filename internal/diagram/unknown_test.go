@@ -31,15 +31,11 @@ func TestUnknownOverridesDefaultAndStaysPossible(t *testing.T) {
 		if m.Scope != "master" {
 			continue
 		}
-		for _, row := range m.Rows {
-			for _, c := range row.Cells {
-				if row.FR.ID == "fr.left" && c.DP == "dp.right_output" && c.Symbol != "?" {
-					t.Errorf("unknown cell is %q", c.Symbol)
-				}
-				if row.FR.ID == "fr.right" && c.DP == "dp.left_output" && (c.Symbol != "0" || !strings.Contains(c.Explanation, "immutable-input")) {
-					t.Errorf("default zero: %+v", c)
-				}
-			}
+		if c := matrixCell(t, m, "fr.left", "dp.right_output"); c.Symbol != "?" {
+			t.Errorf("unknown cell is %q", c.Symbol)
+		}
+		if c := matrixCell(t, m, "fr.right", "dp.left_output"); c.Symbol != "0" || !strings.Contains(c.Explanation, "immutable-input") {
+			t.Errorf("default zero: %+v", c)
 		}
 	}
 	for _, i := range p.Impacts {

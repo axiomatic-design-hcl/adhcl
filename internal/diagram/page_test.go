@@ -81,16 +81,10 @@ func TestMatrixCellsShowDiagonalAndBasis(t *testing.T) {
 		if m.Scope != "dp.root" {
 			continue
 		}
-		cells := map[string]MatrixCell{}
-		for _, row := range m.Rows {
-			for _, c := range row.Cells {
-				cells[row.FR.ID+" "+c.DP] = c
-			}
-		}
-		if c := cells["fr.second dp.first"]; c.Symbol != "X" || c.Diagonal {
+		if c := matrixCell(t, m, "fr.second", "dp.first"); c.Symbol != "X" || c.Class != cellCross {
 			t.Errorf("off-diagonal cell: %+v", c)
 		}
-		if c := cells["fr.first dp.first"]; c.Symbol != "X" || !c.Diagonal {
+		if c := matrixCell(t, m, "fr.first", "dp.first"); c.Symbol != "X" || c.Class != cellMark {
 			t.Errorf("diagonal cell: %+v", c)
 		}
 		basis := map[string]string{}

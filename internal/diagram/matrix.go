@@ -10,30 +10,18 @@ import (
 	"github.com/axiomatic-design-hcl/adhcl/internal/selection"
 )
 
-// Matrix presents an assessed scope in authored axis order.
+// Matrix presents an assessed scope. Its grid follows the design order when the scope
+// has one, and the authored order otherwise.
 type Matrix struct {
 	Anchor, Scope, Label, Classification, Meaning string
 	ScopeRef                                      Ref
 	Master                                        bool
-	DPs                                           []Ref
-	Rows                                          []MatrixRow
+	Grid                                          []GridMatrix // one part, or more when the size guard splits it
 	Order                                         []Ref
 	Expects                                       []ExpectRow
 	Couplings                                     []Ref
 	Reasons                                       []Reason
 	Unknown, Total                                int
-}
-
-// MatrixRow holds one functional requirement and its assessed cells.
-type MatrixRow struct {
-	FR    Ref
-	Cells []MatrixCell
-}
-
-// MatrixCell describes an assessed effect, including source explanations.
-type MatrixCell struct {
-	DP, Symbol, Explanation string
-	Conflict, Diagonal      bool
 }
 
 // Reason is one authored explanation of a matrix cell.
@@ -92,57 +80,122 @@ func (b *builder) matrices() []Matrix {
 	scopes := b.orderedScopes()
 	matrices := make([]Matrix, 0, len(scopes))
 	for _, scope := range scopes {
-		id := scope.Matrix.Scope
-		matrix := Matrix{Anchor: matrixAnchor(id), Scope: string(id), ScopeRef: b.ref(id), Classification: string(scope.Classification), Meaning: classificationMeaning[scope.Classification], Master: id == "master"}
-		if scope.Classification == assessment.Decoupled {
-			matrix.Order = b.refs(scope.Order)
-		}
-		switch {
-		case matrix.Master:
-			matrix.Label = "All leaf FRs and leaf DPs"
-		case id == b.graph.Design:
-			matrix.Label = "Level 1"
-		default:
-			parent := string(id)
-			if alias := b.aliases[id]; alias != "" {
-				parent = alias
-			}
-			matrix.Label = fmt.Sprintf("Level %d, under %s", b.depths[id], parent)
-		}
-		matrix.DPs = b.refs(scope.Matrix.DPs)
-		for _, fr := range scope.Matrix.FRs {
-			row := MatrixRow{FR: b.ref(fr)}
-			for _, dp := range scope.Matrix.DPs {
-				cell := scope.Matrix.Cell(fr, dp)
-				item := MatrixCell{DP: string(dp), Symbol: "?", Conflict: cell.Conflict, Diagonal: scope.Pairing[fr] == dp}
-				switch cell.Effect {
-				case assessment.EffectMaterial:
-					item.Symbol = "X"
-				case assessment.EffectNone:
-					item.Symbol = "0"
-				default:
-					matrix.Unknown++
-				}
-				matrix.Total++
-				reasons := b.cellReasons(fr, dp, item.Symbol, cell)
-				explanations := make([]string, 0, len(reasons))
-				for _, reason := range reasons {
-					explanations = append(explanations, fmt.Sprintf("%s (%s)", reason.Text, reason.Location))
-				}
-				item.Explanation = strings.Join(explanations, "; ")
-				matrix.Reasons = append(matrix.Reasons, reasons...)
-				row.Cells = append(row.Cells, item)
-			}
-			matrix.Rows = append(matrix.Rows, row)
-		}
-		for _, coupling := range b.core.Couplings {
-			if coupling.Scope.Target == id {
-				matrix.Couplings = append(matrix.Couplings, b.ref(coupling.ID))
-			}
-		}
-		matrices = append(matrices, matrix)
+		matrices = append(matrices, b.matrix(scope))
 	}
 	return matrices
+}
+
+func (b *builder) matrix(scope *assessment.ScopeResult) Matrix {
+	id := scope.Matrix.Scope
+	matrix := Matrix{Anchor: matrixAnchor(id), Scope: string(id), ScopeRef: b.ref(id), Classification: string(scope.Classification), Meaning: classificationMeaning[scope.Classification], Master: id == "master", Label: b.matrixLabel(id)}
+	if scope.Classification == assessment.Decoupled {
+		matrix.Order = b.refs(scope.Order)
+	}
+	frs, dps := designOrder(scope)
+	grid := GridMatrix{Caption: "Matrix for " + string(id), Corner: `FR \ DP`}
+	for _, dp := range dps {
+		grid.Columns = append(grid.Columns, GridHeader{Ref: b.ref(dp), Branch: b.topBranch(dp)})
+	}
+	for _, fr := range frs {
+		row := GridRow{GridHeader: GridHeader{Ref: b.ref(fr), Branch: b.topBranch(fr)}}
+		for _, dp := range dps {
+			cell, reasons := b.matrixCell(scope, fr, dp)
+			if cell.Class == cellUnknown {
+				matrix.Unknown++
+			}
+			matrix.Total++
+			matrix.Reasons = append(matrix.Reasons, reasons...)
+			row.Cells = append(row.Cells, cell)
+		}
+		grid.Rows = append(grid.Rows, row)
+	}
+	matrix.Grid = guardGrid(grid)
+	for _, coupling := range b.core.Couplings {
+		if coupling.Scope.Target == id {
+			matrix.Couplings = append(matrix.Couplings, b.ref(coupling.ID))
+		}
+	}
+	return matrix
+}
+
+// Matrix symbols.
+const (
+	symbolMaterial = "X"
+	symbolNone     = "0"
+	symbolUnknown  = "?"
+)
+
+// matrixCell gives the symbol, the class, and the reasons of one assessed cell.
+func (b *builder) matrixCell(scope *assessment.ScopeResult, fr, dp model.ID) (GridCell, []Reason) {
+	assessed := scope.Matrix.Cell(fr, dp)
+	cell := GridCell{Symbol: symbolUnknown, Class: cellUnknown, Label: labelGap, Explanation: "Unknown: no declared effect"}
+	switch assessed.Effect {
+	case assessment.EffectMaterial:
+		cell.Symbol, cell.Class, cell.Label, cell.Explanation = symbolMaterial, cellCross, labelSource, ""
+		if scope.Pairing[fr] == dp {
+			cell.Class = cellMark
+		}
+	case assessment.EffectNone:
+		cell.Symbol, cell.Class, cell.Label, cell.Explanation = symbolNone, cellZero, labelSource, ""
+	}
+	reasons := b.cellReasons(fr, dp, cell.Symbol, assessed)
+	if len(reasons) > 0 {
+		explanations := make([]string, 0, len(reasons))
+		for _, reason := range reasons {
+			explanations = append(explanations, fmt.Sprintf("%s (%s)", reason.Text, reason.Location))
+		}
+		cell.Explanation, cell.Label = strings.Join(explanations, "; "), reasons[0].Label
+	}
+	if assessed.Conflict {
+		cell.Symbol += " (conflict)"
+		cell.Explanation += " Conflict."
+	}
+	return cell, reasons
+}
+
+// designOrder returns the FRs and DPs of a scope in design order when the scope has
+// one: each DP of the order, with the FR that it controls in the same position.
+// Axis items outside the order keep their authored order after it.
+func designOrder(scope *assessment.ScopeResult) ([]model.ID, []model.ID) {
+	if len(scope.Order) == 0 {
+		return scope.Matrix.FRs, scope.Matrix.DPs
+	}
+	paired := map[model.ID]model.ID{}
+	for fr, dp := range scope.Pairing {
+		paired[dp] = fr
+	}
+	var frs, dps []model.ID
+	for _, dp := range scope.Order {
+		dps = append(dps, dp)
+		if fr, ok := paired[dp]; ok {
+			frs = append(frs, fr)
+		}
+	}
+	for _, fr := range scope.Matrix.FRs {
+		if !slices.Contains(frs, fr) {
+			frs = append(frs, fr)
+		}
+	}
+	for _, dp := range scope.Matrix.DPs {
+		if !slices.Contains(dps, dp) {
+			dps = append(dps, dp)
+		}
+	}
+	return frs, dps
+}
+
+func (b *builder) matrixLabel(id model.ID) string {
+	switch {
+	case id == "master":
+		return "All leaf FRs and leaf DPs"
+	case id == b.graph.Design:
+		return "Level 1"
+	}
+	parent := string(id)
+	if alias := b.aliases[id]; alias != "" {
+		parent = alias
+	}
+	return fmt.Sprintf("Level %d, under %s", b.depths[id], parent)
 }
 
 // cellReasons collects the authored explanations of one cell: the influence records
