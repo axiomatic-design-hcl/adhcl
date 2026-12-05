@@ -39,10 +39,11 @@ type Relation struct {
 	Location string
 }
 
-// JunctionDiagramView is the module junction drawing with one row per scope.
+// JunctionDiagramView is the module junction drawing, split by top-level branch when
+// large, with one row per scope.
 type JunctionDiagramView struct {
-	Drawing GraphDrawing
-	Scopes  []JunctionScope
+	Drawings []GraphDrawing
+	Scopes   []JunctionScope
 }
 
 // HasData reports whether there is any scope to draw.
@@ -50,24 +51,26 @@ func (v JunctionDiagramView) HasData() bool {
 	return len(v.Scopes) > 0
 }
 
-// JunctionScope is one scope with its junction kind, parts, and couplings.
+// JunctionScope is the engineering tab's junction row of one scope, with the active DPs
+// of the scope in design order.
 type JunctionScope struct {
-	Scope     Ref
-	Kind      string
-	Meaning   string
-	Bound     string
-	Parts     []JunctionPart
-	Couplings []Ref
+	JunctionRow
+	Parts []JunctionPart
 }
 
-// JunctionPart is one active DP in a scope: a nested scope, a module box, or a gap.
+// JunctionPart is one active DP in a scope: a nested scope, the modules that realize
+// it, or a gap when no module does.
 type JunctionPart struct {
-	DP     Ref
-	Module Ref
-	Nested Ref
-	Gap    bool
-	Text   string
-	Label  string
+	DP      Ref
+	Modules []Ref
+	Nested  Ref
+	Text    string
+	Label   string
+}
+
+// Gap reports whether the part is a DP that no module realizes.
+func (p JunctionPart) Gap() bool {
+	return p.Nested.ID == "" && len(p.Modules) == 0
 }
 
 // Kinds and relation names of the requirement diagram.
@@ -102,21 +105,23 @@ const (
 
 // Junction kinds that draw arrows between their parts, and the arrows they draw.
 const (
-	junctionUnresolved  = "?"
 	junctionChain       = "C"
 	junctionLoop        = "F"
 	junctionModuleKind  = "Module"
+	junctionModulesKind = "Modules"
 	junctionNodePrefix  = "junction:"
 	junctionRelContains = "contains"
 	junctionRelOrder    = "order"
 	junctionRelFeedback = "feedback"
 )
 
-// treeFR is one FR in a requirement tree, with the FR whose DP allocates it.
+// treeFR is one FR in a requirement tree, with the FR whose DP allocates it and the
+// top-level branch it belongs to. The root FR is branch 0.
 type treeFR struct {
 	ID     model.ID
 	Parent model.ID
 	Depth  int
+	Branch int
 }
 
 // reqLanes are the columns of the criteria, DP, and scenario lanes, which sit after the FRs.
@@ -131,11 +136,13 @@ func newReqLanes(maxDepth int) reqLanes {
 	return reqLanes{criteria: first, dps: first + 1, scenarios: first + 2}
 }
 
-// reqDiagram collects the nodes and links of one requirement tree.
+// reqDiagram collects the nodes and links of one requirement tree. Branch is the
+// top-level branch of the FR being drawn; it tags every node and link for the size guard.
 type reqDiagram struct {
 	b      *builder
 	lanes  reqLanes
 	known  map[model.ID]bool // FRs and criteria in this tree
+	branch int
 	nodes  []graphNode
 	links  []graphLink
 	placed map[string]bool
@@ -157,15 +164,18 @@ func (b *builder) requirementDiagram(root model.ID) RequirementDiagram {
 	tree := b.requirementTree(root)
 	d := b.newReqDiagram(tree)
 	for _, fr := range tree {
+		d.branch = fr.Branch
 		d.addFR(fr)
 	}
 	return RequirementDiagram{Root: b.ref(root), Parts: requirementParts(root, d.nodes, d.links)}
 }
 
-// requirementTree lists the FRs under root breadth first, each once.
+// requirementTree lists the FRs under root breadth first, each once. Each child of root
+// starts a branch, and deeper FRs keep the branch of their parent.
 func (b *builder) requirementTree(root model.ID) []treeFR {
 	seen := map[model.ID]bool{root: true}
 	queue := []treeFR{{ID: root}}
+	branches := 0
 	for i := 0; i < len(queue); i++ { // the queue grows while it is walked
 		fr := queue[i]
 		for _, child := range b.requirementChildren(fr.ID) {
@@ -173,7 +183,12 @@ func (b *builder) requirementTree(root model.ID) []treeFR {
 				continue
 			}
 			seen[child] = true
-			queue = append(queue, treeFR{ID: child, Parent: fr.ID, Depth: fr.Depth + 1})
+			branch := fr.Branch
+			if fr.Depth == 0 {
+				branches++
+				branch = branches
+			}
+			queue = append(queue, treeFR{ID: child, Parent: fr.ID, Depth: fr.Depth + 1, Branch: branch})
 		}
 	}
 	return queue
@@ -212,6 +227,7 @@ func requirementParts(root model.ID, nodes []graphNode, links []graphLink) []Req
 	parts := splitGraph(nodes, links, string(root), maxDiagramNodes)
 	out := make([]RequirementPart, 0, len(parts))
 	for i, part := range parts {
+		stackRows(part.Nodes)
 		drawing := layoutGraph(requirementKey(root, i), requirementTitle(root, i, len(parts)), part.Nodes, part.Links)
 		out = append(out, RequirementPart{Drawing: drawing, Relations: relationRows(part.Links)})
 	}
@@ -241,47 +257,51 @@ func relationRows(links []graphLink) []Relation {
 // addFR draws one FR with its links to its needs, constraints, parent, criteria, and DPs.
 func (d *reqDiagram) addFR(fr treeFR) {
 	rec := d.b.frs[fr.ID]
-	d.addNode(originBox(fr.ID, reqKindFR, rec.Statement, reqFirstFRLane+fr.Depth, rec.Origin))
-	d.addTraces(fr.ID, d.b.needs[fr.ID])
-	d.addBoundedBy(fr.ID, rec.BoundedBy)
-	d.addParentLink(fr, rec.Parent)
+	label := originLabel(rec.Origin)
+	d.addNode(recordBox(rec.Header, reqKindFR, rec.Statement, reqFirstFRLane+fr.Depth))
+	d.addTraces(rec, d.b.needs[fr.ID])
+	d.addBoundedBy(fr.ID, rec.BoundedBy, label)
+	d.addParentLink(fr, rec.Parent, label)
 	d.addCriteria(fr.ID, rec.Criteria)
 	d.addSatisfiers(fr.ID)
 }
 
-// addTraces links fr to each need it traces to. A need that fr inherits is derived.
-func (d *reqDiagram) addTraces(fr model.ID, trace assessment.NeedTrace) {
-	label := labelSource
-	if trace.Inherited() {
-		label = labelDerived
-	}
-	loc := location(d.b.frs[fr].Range)
+// addTraces links fr to each need it traces to. A need that fr inherits is Derived and
+// points at the FR; a need that fr names points at its entry in the need field.
+func (d *reqDiagram) addTraces(fr *model.FR, trace assessment.NeedTrace) {
 	for _, need := range trace.Needs {
+		label, loc := labelDerived, location(fr.Range)
+		if !trace.Inherited() {
+			ref, _ := refAt(fr.Need.Items, need)
+			label, loc = originLabel(fr.Origin), location(ref.Range)
+		}
 		d.addNeed(need)
-		d.link(fr, need, d.b.relationRow(fr, need, reqRelTrace, label, loc))
+		d.link(fr.ID, need, d.b.relationRow(fr.ID, need, reqRelTrace, label, loc))
 	}
 }
 
 func (d *reqDiagram) addNeed(id model.ID) {
 	rec := d.b.needRecord(id)
-	d.addNode(originBox(id, reqKindNeed, rec.Statement, reqLaneNeeds, rec.Origin))
+	d.addNode(recordBox(rec.Header, reqKindNeed, rec.Statement, reqLaneNeeds))
 }
 
-// addBoundedBy links each constraint in refs to target.
-func (d *reqDiagram) addBoundedBy(target model.ID, refs []model.Ref) {
+// addBoundedBy links each constraint in refs to target. Label is the label of the
+// record that declares the bounded_by field.
+func (d *reqDiagram) addBoundedBy(target model.ID, refs []model.Ref, label string) {
 	for _, ref := range refs {
 		d.addConstraint(ref.Target)
-		d.link(ref.Target, target, d.b.relationRow(ref.Target, target, reqRelBounded, labelSource, location(ref.Range)))
+		d.link(ref.Target, target, d.b.relationRow(ref.Target, target, reqRelBounded, label, location(ref.Range)))
 	}
 }
 
 func (d *reqDiagram) addConstraint(id model.ID) {
 	rec := d.b.constraintRecord(id)
-	d.addNode(originBox(id, reqKindConstraint, rec.Statement, reqLaneNeeds, rec.Origin))
+	d.addNode(recordBox(rec.Header, reqKindConstraint, rec.Statement, reqLaneNeeds))
 }
 
-// addParentLink links a child FR to the FR whose DP allocates it.
-func (d *reqDiagram) addParentLink(fr treeFR, parent *model.Ref) {
+// addParentLink links a child FR to the FR whose DP allocates it. Label is the label of
+// the child FR, which declares the parent field.
+func (d *reqDiagram) addParentLink(fr treeFR, parent *model.Ref, label string) {
 	if fr.Parent == "" {
 		return
 	}
@@ -289,7 +309,7 @@ func (d *reqDiagram) addParentLink(fr treeFR, parent *model.Ref) {
 	if parent != nil {
 		loc = location(parent.Range)
 	}
-	d.link(fr.ID, fr.Parent, d.b.relationRow(fr.ID, fr.Parent, reqRelDerive, labelSource, loc))
+	d.link(fr.ID, fr.Parent, d.b.relationRow(fr.ID, fr.Parent, reqRelDerive, label, loc))
 }
 
 // addCriteria draws each criterion of fr, or a gap stub when fr has none.
@@ -304,7 +324,7 @@ func (d *reqDiagram) addCriteria(fr model.ID, criteria []model.Criterion) {
 
 func (d *reqDiagram) addCriterion(fr model.ID, c model.Criterion) {
 	label := originLabel(c.Origin)
-	d.addNode(graphNode{ID: string(c.ID), Shape: shapeBox, Col: d.lanes.criteria, Label: label, Lines: nodeLines(reqKindCriterion, string(c.ID), criterionText(c), label)})
+	d.addNode(recordBox(c.Header, reqKindCriterion, criterionText(c), d.lanes.criteria))
 	d.link(c.ID, fr, d.b.relationRow(c.ID, fr, reqRelRefine, label, location(c.Range)))
 	d.addAllocation(c)
 	d.addVerification(c)
@@ -318,7 +338,7 @@ func (d *reqDiagram) addAllocation(c model.Criterion) {
 	}
 	target := c.AllocatedFrom.Target
 	if !d.known[target] {
-		d.addNode(graphNode{ID: string(target), Shape: shapeBox, Col: d.lanes.criteria, Label: labelSource, Lines: nodeLines(reqKindCriterion, string(target), reqOutsideText, labelSource)})
+		d.addNode(recordBox(d.b.criterionHeader(target), reqKindCriterion, reqOutsideText, d.lanes.criteria))
 	}
 	d.link(c.ID, target, d.b.relationRow(c.ID, target, reqRelDerive, originLabel(c.Origin), location(c.AllocatedFrom.Range)))
 }
@@ -332,7 +352,7 @@ func (d *reqDiagram) addVerification(c model.Criterion) {
 			continue
 		}
 		verified = true
-		d.addNode(originBox(s.ID, reqKindScenario, text(s.Description), d.lanes.scenarios, s.Origin))
+		d.addNode(recordBox(s.Header, reqKindScenario, text(s.Description), d.lanes.scenarios))
 		d.link(s.ID, c.ID, d.b.relationRow(s.ID, c.ID, reqRelVerify, originLabel(s.Origin), location(at.Range)))
 	}
 	if !verified {
@@ -364,10 +384,10 @@ func (d *reqDiagram) addDP(dp model.DP) {
 	if !d.b.isActiveDP(dp.ID) {
 		kind, dashed = reqKindInactive, true
 	}
-	node := originBox(dp.ID, kind, dp.Responsibility, d.lanes.dps, dp.Origin)
+	node := recordBox(dp.Header, kind, dp.Responsibility, d.lanes.dps)
 	node.Dashed = dashed
 	if d.addNode(node) {
-		d.addBoundedBy(dp.ID, dp.BoundedBy)
+		d.addBoundedBy(dp.ID, dp.BoundedBy, originLabel(dp.Origin))
 	}
 }
 
@@ -378,18 +398,20 @@ func (d *reqDiagram) addGap(relation string, target model.ID, kind, text string,
 	d.link(stub, target, d.b.relationRow("", target, relation, labelGap, ""))
 }
 
-// addNode adds a node unless one with its ID is already placed. It reports whether it added one.
+// addNode adds a node in the current branch unless one with its ID is already placed.
+// It reports whether it added one.
 func (d *reqDiagram) addNode(n graphNode) bool {
 	if d.placed[n.ID] {
 		return false
 	}
 	d.placed[n.ID] = true
+	n.Branch = d.branch
 	d.nodes = append(d.nodes, n)
 	return true
 }
 
 func (d *reqDiagram) link(from, to model.ID, row Relation) {
-	d.links = append(d.links, graphLink{From: string(from), To: string(to), Row: row})
+	d.links = append(d.links, graphLink{From: string(from), To: string(to), Row: row, Branch: d.branch})
 }
 
 // relationRow builds the table row for one link. An empty source means a gap stub.
@@ -420,10 +442,35 @@ func (b *builder) constraintRecord(id model.ID) model.Constraint {
 	return model.Constraint{Header: model.Header{ID: id}}
 }
 
-// originBox is a box for a record: its kind, its ID, its text, and where it was declared.
-func originBox(id model.ID, kind, text string, col int, origin *model.Origin) graphNode {
-	label := originLabel(origin)
-	return graphNode{ID: string(id), Shape: shapeBox, Col: col, Label: label, Lines: nodeLines(kind, string(id), text, label)}
+// criterionHeader finds the header of a criterion through the FR that holds it.
+func (b *builder) criterionHeader(id model.ID) model.Header {
+	if fr := b.frs[b.criterionFR[id]]; fr != nil {
+		for _, c := range fr.Criteria {
+			if c.ID == id {
+				return c.Header
+			}
+		}
+	}
+	return model.Header{ID: id}
+}
+
+// recordBox is a box for a record: its kind, its ID, its text, where it was declared, and
+// the sources it cites as hover text.
+func recordBox(h model.Header, kind, text string, col int) graphNode {
+	label := originLabel(h.Origin)
+	return graphNode{ID: string(h.ID), Shape: shapeBox, Col: col, Label: label, Note: citesNote(h.Cites), Lines: nodeLines(kind, string(h.ID), text, label)}
+}
+
+// citesNote lists the sources that a record cites, or nothing when it cites none.
+func citesNote(cites []model.Ref) string {
+	if len(cites) == 0 {
+		return ""
+	}
+	ids := make([]string, len(cites))
+	for i, c := range cites {
+		ids[i] = string(c.Target)
+	}
+	return "Cites " + strings.Join(ids, ", ")
 }
 
 // stubID names the gap stub for one missing relation to target.
@@ -441,62 +488,34 @@ func refAt(refs []model.Ref, id model.ID) (model.Ref, bool) {
 	return model.Ref{}, false
 }
 
-// criterionText is the statement of a criterion, or its metric and target when it has none.
+// criterionText is the statement of a criterion, otherwise its metric, operator, and
+// target, otherwise its metric alone.
 func criterionText(c model.Criterion) string {
 	if c.Statement != nil {
 		return *c.Statement
 	}
-	if c.Value == nil {
-		return text(c.Metric)
+	if predicate := criterionPredicate(&c); predicate != "" {
+		return predicate
 	}
-	return strings.TrimSpace(strings.Join([]string{text(c.Metric), criterionValue(*c.Value), text(c.Unit)}, " "))
+	return text(c.Metric)
 }
 
+// junctionDiagram draws the engineering tab's junction rows, so the two cannot disagree.
 func (b *builder) junctionDiagram() JunctionDiagramView {
-	rows := b.junctionRows()
-	if len(rows) == 0 {
+	var scopes []JunctionScope
+	for _, row := range b.junctions() {
+		scopes = append(scopes, b.junctionScope(row))
+	}
+	if len(scopes) == 0 {
 		return JunctionDiagramView{}
 	}
-	return JunctionDiagramView{Drawing: junctionDrawing(rows), Scopes: rows}
+	return JunctionDiagramView{Drawings: junctionDrawings(scopes), Scopes: scopes}
 }
 
-// junctionRows gives one row for each scope that has a classification, except master.
-func (b *builder) junctionRows() []JunctionScope {
-	var rows []JunctionScope
-	for _, scope := range b.orderedScopes() {
-		if scope.Matrix.Scope == "master" || b.scopes[scope.Matrix.Scope] == nil {
-			continue
-		}
-		rows = append(rows, b.junctionRow(scope))
-	}
-	return rows
-}
-
-func (b *builder) junctionRow(scope *assessment.ScopeResult) JunctionScope {
-	id := scope.Matrix.Scope
-	kind := assessment.Junction(scope.Classification)
-	if kind == "" {
-		kind = junctionUnresolved
-	}
-	bound, couplings := b.couplingsOf(id)
-	_, dps := designOrder(scope)
-	return JunctionScope{Scope: b.ref(id), Kind: kind, Meaning: junctionMeaning[kind], Bound: bound, Parts: b.junctionParts(dps), Couplings: couplings}
-}
-
-// couplingsOf lists the couplings that target scope, and the iteration bound of the last one.
-func (b *builder) couplingsOf(scope model.ID) (string, []Ref) {
-	var refs []Ref
-	bound := ""
-	for _, c := range b.core.Couplings {
-		if c.Scope.Target != scope {
-			continue
-		}
-		refs = append(refs, b.ref(c.ID))
-		if c.IterationBound != nil {
-			bound = c.IterationBound.Text('g', -1)
-		}
-	}
-	return bound, refs
+// junctionScope adds the active DPs of a scope, in design order, to its junction row.
+func (b *builder) junctionScope(row JunctionRow) JunctionScope {
+	_, dps := designOrder(b.scopes[model.ID(row.ScopeID)])
+	return JunctionScope{JunctionRow: row, Parts: b.junctionParts(dps)}
 }
 
 func (b *builder) junctionParts(dps []model.ID) []JunctionPart {
@@ -509,117 +528,178 @@ func (b *builder) junctionParts(dps []model.ID) []JunctionPart {
 	return parts
 }
 
-// junctionPart is a nested scope when the DP has its own scope, otherwise a module box
-// when some module realizes it, otherwise a gap.
+// junctionPart is a nested scope when the DP has its own scope, otherwise the modules
+// that realize it, otherwise a gap.
 func (b *builder) junctionPart(dp model.ID) JunctionPart {
 	part := JunctionPart{DP: b.ref(dp), Text: b.dps[dp].Responsibility}
 	if b.scopes[dp] != nil {
 		part.Nested = b.ref(dp)
 		return part
 	}
-	module, ok := b.realizerOf(dp)
-	if !ok {
-		part.Gap, part.Label = true, labelGap
-		return part
+	for _, m := range b.core.Modules {
+		if containsRef(m.Realizes.Items, dp) {
+			part.Modules = append(part.Modules, b.ref(m.ID))
+			if part.Label == "" {
+				part.Label = originLabel(m.Origin)
+			}
+		}
 	}
-	part.Module, part.Label = b.ref(module.ID), originLabel(module.Origin)
+	if part.Gap() {
+		part.Label = labelGap
+	}
 	return part
 }
 
-func (b *builder) realizerOf(dp model.ID) (model.Module, bool) {
-	for _, m := range b.core.Modules {
-		if containsRef(m.Realizes.Items, dp) {
-			return m, true
-		}
-	}
-	return model.Module{}, false
-}
-
-// junctionLayout places scope junctions and their parts on a grid, one column per leaf part.
+// junctionLayout places scope junctions and their parts on a grid, one column per leaf
+// part. When expand is false, a nested scope is drawn as its junction alone.
 type junctionLayout struct {
 	scopes map[string]JunctionScope
-	nested map[string]bool
+	expand bool
 	cursor int
 	nodes  []graphNode
 	links  []graphLink
 }
 
-func junctionDrawing(rows []JunctionScope) GraphDrawing {
-	l := newJunctionLayout(rows)
-	for _, row := range rows {
-		if !l.nested[string(row.Scope.ID)] {
-			l.placeScope(row, 0)
-		}
-	}
-	return layoutGraph("se-d14", "Module junctions", l.nodes, l.links)
+// junctionPlan is one drawing: a scope, drawn with or without its nested scopes.
+type junctionPlan struct {
+	scope  JunctionScope
+	expand bool
 }
 
-func newJunctionLayout(rows []JunctionScope) *junctionLayout {
-	l := &junctionLayout{scopes: map[string]JunctionScope{}, nested: map[string]bool{}}
-	for _, row := range rows {
-		l.scopes[row.Scope.ID] = row
-		for _, p := range row.Parts {
+// junctionDrawings draws each top-level scope with all the scopes nested in it.
+func junctionDrawings(scopes []JunctionScope) []GraphDrawing {
+	index, nested := indexScopes(scopes)
+	var plans []junctionPlan
+	for _, s := range scopes {
+		if !nested[s.Scope.ID] {
+			plans = append(plans, junctionPlans(index, s)...)
+		}
+	}
+	drawings := make([]GraphDrawing, 0, len(plans))
+	for i, plan := range plans {
+		l := &junctionLayout{scopes: index, expand: plan.expand}
+		l.placeScope(plan.scope, 0)
+		drawings = append(drawings, layoutGraph(fmt.Sprintf("se-d14-%d", i+1), junctionTitle(plan.scope, i, len(plans)), l.nodes, l.links))
+	}
+	return drawings
+}
+
+// indexScopes maps each scope ID to its scope, and marks the scopes nested in another.
+func indexScopes(scopes []JunctionScope) (index map[string]JunctionScope, nested map[string]bool) {
+	index, nested = map[string]JunctionScope{}, map[string]bool{}
+	for _, s := range scopes {
+		index[s.Scope.ID] = s
+		for _, p := range s.Parts {
 			if p.Nested.ID != "" {
-				l.nested[p.Nested.ID] = true
+				nested[p.Nested.ID] = true
 			}
 		}
 	}
-	return l
+	return index, nested
 }
 
-// placeScope draws a scope's junction on row and its parts on the row below. It returns the
-// columns that its parts span, so the enclosing scope can place its own junction.
-func (l *junctionLayout) placeScope(scope JunctionScope, row int) (first, last int) {
-	first, last = -1, -1
+// junctionPlans is the size guard of the junction diagram. A scope tree that fits is one
+// drawing. A larger tree is drawn with its nested scopes folded to their junctions, and
+// each nested scope follows in drawings of its own, so no node or arrow is lost.
+func junctionPlans(index map[string]JunctionScope, scope JunctionScope) []junctionPlan {
+	if junctionNodeCount(index, scope) <= maxDiagramNodes {
+		return []junctionPlan{{scope: scope, expand: true}}
+	}
+	plans := []junctionPlan{{scope: scope}}
+	for _, part := range scope.Parts {
+		if part.Nested.ID != "" {
+			plans = append(plans, junctionPlans(index, index[part.Nested.ID])...)
+		}
+	}
+	return plans
+}
+
+// junctionNodeCount counts the junctions and boxes of a scope and every scope in it.
+func junctionNodeCount(index map[string]JunctionScope, scope JunctionScope) int {
+	count := 1
+	for _, part := range scope.Parts {
+		if part.Nested.ID != "" {
+			count += junctionNodeCount(index, index[part.Nested.ID])
+		} else {
+			count++
+		}
+	}
+	return count
+}
+
+func junctionTitle(scope JunctionScope, drawing, drawings int) string {
+	if drawings == 1 {
+		return "Module junctions"
+	}
+	return fmt.Sprintf("Module junctions under %s, part %d of %d", scope.Scope.ID, drawing+1, drawings)
+}
+
+// placeScope draws a scope's junction on row, centred over the parts that it places on
+// the row below, and the arrows between them.
+func (l *junctionLayout) placeScope(scope JunctionScope, row int) {
+	first := l.cursor
 	var parts []string
 	for _, part := range scope.Parts {
-		id, lo, hi := l.placePart(part, row+1)
-		parts = append(parts, id)
-		if first < 0 {
-			first = lo
-		}
-		last = hi
+		parts = append(parts, l.placePart(part, row+1))
 	}
-	if first < 0 {
-		first, last = l.cursor, l.cursor
-		l.cursor++
+	if len(parts) == 0 {
+		l.nextColumn() // a scope with no active DP still needs a column for its junction
 	}
-	circle := junctionNodeID(scope.Scope.ID)
-	l.addCircle(scope, row, (first+last)/2)
-	l.addArrows(circle, scope.Kind, parts)
-	return first, last
+	l.addCircle(scope, row, (first+l.cursor-1)/2)
+	l.addArrows(junctionNodeID(scope.Scope.ID), scope.Junction, parts)
 }
 
-// placePart draws one part on row and returns its node ID and the columns it spans.
-func (l *junctionLayout) placePart(part JunctionPart, row int) (id string, first, last int) {
-	if part.Nested.ID != "" {
-		first, last = l.placeScope(l.scopes[part.Nested.ID], row)
-		return junctionNodeID(part.Nested.ID), first, last
+// placePart draws one part on row and returns its node ID.
+func (l *junctionLayout) placePart(part JunctionPart, row int) string {
+	if part.Nested.ID == "" {
+		l.addPart(part, l.nextColumn(), row)
+		return part.DP.ID
 	}
+	nested := l.scopes[part.Nested.ID]
+	if l.expand {
+		l.placeScope(nested, row)
+	} else {
+		l.addCircle(nested, row, l.nextColumn())
+	}
+	return junctionNodeID(part.Nested.ID)
+}
+
+func (l *junctionLayout) nextColumn() int {
 	col := l.cursor
 	l.cursor++
-	l.addPart(part, col, row)
-	return part.DP.ID, col, col
-}
-
-func (l *junctionLayout) addCircle(scope JunctionScope, row, col int) {
-	lines := []NodeLine{
-		{Text: scope.Kind, DY: circleRadius + circleKindBaseline},
-		{Text: scope.Scope.ID, ID: true, DY: circleLineDY},
-	}
-	l.nodes = append(l.nodes, graphNode{ID: junctionNodeID(scope.Scope.ID), Shape: shapeCircle, Col: col, Row: row, Text: scope.Kind, Label: labelTool, Lines: lines})
+	return col
 }
 
 // circleKindBaseline moves the junction letter down so that it sits in the middle of the circle.
 const circleKindBaseline = 5
 
-// addPart draws a module box for a realized DP, or a dashed box with the DP ID for a gap.
-func (l *junctionLayout) addPart(part JunctionPart, col, row int) {
-	kind, shown := reqKindDP, part.DP.ID
-	if !part.Gap {
-		kind, shown = junctionModuleKind, part.Module.ID
+func (l *junctionLayout) addCircle(scope JunctionScope, row, col int) {
+	lines := []NodeLine{
+		{Text: scope.Junction, DY: circleRadius + circleKindBaseline},
+		{Text: scope.Scope.ID, ID: true, DY: circleLineDY},
 	}
-	l.nodes = append(l.nodes, graphNode{ID: part.DP.ID, Shape: shapeBox, Col: col, Row: row, Label: part.Label, Dashed: part.Gap, Lines: nodeLines(kind, shown, part.Text, part.Label)})
+	l.nodes = append(l.nodes, graphNode{ID: junctionNodeID(scope.Scope.ID), Shape: shapeCircle, Col: col, Row: row, Label: labelDerived, Note: scope.Meaning, Lines: lines})
+}
+
+// addPart draws the module box of a realized DP, or a dashed box with the DP ID for a
+// gap. A DP that several modules realize shows its ID and the module IDs.
+func (l *junctionLayout) addPart(part JunctionPart, col, row int) {
+	kind, shown, text := reqKindDP, part.DP.ID, part.Text
+	switch {
+	case len(part.Modules) == 1:
+		kind, shown = junctionModuleKind, part.Modules[0].ID
+	case len(part.Modules) > 1:
+		kind, text = junctionModulesKind, joinRefIDs(part.Modules)
+	}
+	l.nodes = append(l.nodes, graphNode{ID: part.DP.ID, Shape: shapeBox, Col: col, Row: row, Label: part.Label, Dashed: part.Gap(), Lines: nodeLines(kind, shown, text, part.Label)})
+}
+
+func joinRefIDs(refs []Ref) string {
+	ids := make([]string, len(refs))
+	for i, r := range refs {
+		ids[i] = r.ID
+	}
+	return strings.Join(ids, ", ")
 }
 
 // addArrows draws the junction's contains arrows, plus the order arrows of a chain or the
@@ -630,7 +710,7 @@ func (l *junctionLayout) addArrows(circle, kind string, parts []string) {
 	}
 	switch kind {
 	case junctionChain:
-		for i := 0; i+1 < len(parts); i++ {
+		for i := range len(parts) - 1 {
 			l.addLink(parts[i], parts[i+1], junctionRelOrder)
 		}
 	case junctionLoop:

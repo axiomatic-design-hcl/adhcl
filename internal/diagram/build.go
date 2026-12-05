@@ -28,7 +28,6 @@ type Page struct {
 	Couplings                                        []CouplingView
 	Expects                                          []ExpectRow
 	Flows                                            []FlowView
-	Junctions                                        []JunctionRow
 	Cards                                            Cards
 	Impacts                                          []assessment.Impact
 	Trace                                            []TraceRow
@@ -212,7 +211,6 @@ func Build(res validate.Result) (Page, error) {
 		}
 	}
 	page.Flows = b.flows()
-	page.Junctions = b.junctions()
 	page.Cards = b.cards()
 	page.Sources = page.Cards.Sources
 	page.Trace = b.traceRows()

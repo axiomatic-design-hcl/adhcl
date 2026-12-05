@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file. The format foll
 - The trace map draws influence lines only for the selected DP. The impact panel links each record to its home row.
 - Map boxes show the full ID on two lines, and module boxes list the DPs that they realize.
 - A missing value shows one dashed tag with the text inside it.
+- The module junction table on the engineering tab is the text form of the junction diagram. It lists unresolved scopes with `?` and a link to their matrix, and it names the parts of each scope.
 
 ### Fixed
 

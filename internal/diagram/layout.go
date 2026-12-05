@@ -362,15 +362,25 @@ func wrapID(id string) []string {
 	if len(runes) <= maxIDRunes {
 		return []string{id}
 	}
-	split := strings.LastIndexAny(string(runes[:maxIDRunes]), "._")
+	split := lastSeparator(runes[:maxIDRunes])
 	if split <= 0 {
 		split = maxIDRunes - 1
 	}
-	first, rest := string(runes[:split+1]), []rune(string(runes[split+1:]))
+	first, rest := string(runes[:split+1]), runes[split+1:]
 	if len(rest) > maxIDRunes {
-		rest = append(rest[:maxIDRunes-1], '…')
+		rest = append(rest[:maxIDRunes-1:maxIDRunes-1], '…')
 	}
 	return []string{first, string(rest)}
+}
+
+// lastSeparator returns the rune index of the last dot or underscore, or -1.
+func lastSeparator(runes []rune) int {
+	for i := len(runes) - 1; i >= 0; i-- {
+		if runes[i] == '.' || runes[i] == '_' {
+			return i
+		}
+	}
+	return -1
 }
 
 // realizesText is the body of a module box: the DPs that the module realizes.

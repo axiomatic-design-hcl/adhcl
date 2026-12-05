@@ -100,13 +100,14 @@ func (b *builder) rtmRow(fr *model.FR, criterion *model.Criterion) RTMRow {
 	if criterion != nil {
 		row.Criterion = b.ref(criterion.ID)
 		row.Condition = criterionCondition(criterion)
-		row.Scenarios = b.rtmScenarios(fr.ID, criterion.ID)
+		row.Scenarios = b.rtmScenarios(criterion.ID)
 	}
 	row.Complete = isCompleteRow(row)
 	return row
 }
 
-// isCompleteRow reports whether the chain from criterion to evidence has no gap.
+// isCompleteRow reports whether the chain from criterion to evidence has no gap. Validation
+// gives every active FR a need, so the need needs no check.
 func isCompleteRow(row RTMRow) bool {
 	return row.Criterion.ID != "" && len(row.DPs) > 0 && len(row.Modules)+len(row.PVs) > 0 &&
 		slices.ContainsFunc(row.Scenarios, hasEvidence)
@@ -121,23 +122,13 @@ func (b *builder) parentRef(fr *model.FR) Ref {
 	return b.ref(fr.Parent.Target)
 }
 
-// criterionCondition states the acceptance condition. A metric condition is written as
-// metric, operator, value, and unit. A qualitative criterion uses its statement.
+// criterionCondition states the acceptance condition: the metric predicate of an
+// operational criterion, or the statement of a qualitative one.
 func criterionCondition(c *model.Criterion) string {
-	if c.Metric == nil {
-		return text(c.Statement)
+	if predicate := criterionPredicate(c); predicate != "" {
+		return predicate
 	}
-	parts := []string{*c.Metric}
-	if c.Op != nil {
-		parts = append(parts, string(*c.Op))
-	}
-	if c.Value != nil {
-		parts = append(parts, criterionValue(*c.Value))
-	}
-	if c.Unit != nil {
-		parts = append(parts, *c.Unit)
-	}
-	return strings.Join(parts, " ")
+	return text(c.Statement)
 }
 
 // stakeholdersOf lists the stakeholders of the needs, in the authored order of the needs.
@@ -167,36 +158,41 @@ func (b *builder) activeControllers(fr model.ID) []model.ID {
 	return dps
 }
 
-// realizingDPs is the set of active DPs that realize an FR: its controllers, and the
-// controllers of its child FRs in turn. Each DP is visited once, so a cycle stops.
+// realizingDPs is the set of active DPs whose modules and PVs realize an FR: its controllers
+// and their active leaf descendants.
 func (b *builder) realizingDPs(fr model.ID) map[model.ID]bool {
-	set := map[model.ID]bool{}
-	b.addRealizingDPs(fr, set)
-	return set
+	realizing := map[model.ID]bool{}
+	visited := map[model.ID]bool{}
+	for _, dp := range b.activeControllers(fr) {
+		realizing[dp] = true
+		b.addLeafDescendants(dp, visited, realizing)
+	}
+	return realizing
 }
 
-func (b *builder) addRealizingDPs(fr model.ID, set map[model.ID]bool) {
-	for _, dp := range b.activeControllers(fr) {
-		if set[dp] {
+// addLeafDescendants adds the active leaf DPs below the DP to leaves. Each DP is visited
+// once, so a cycle stops.
+func (b *builder) addLeafDescendants(dp model.ID, visited, leaves map[model.ID]bool) {
+	if visited[dp] {
+		return
+	}
+	visited[dp] = true
+	for _, child := range b.graph.Children[dp] {
+		if !b.isActiveFR(child) {
 			continue
 		}
-		set[dp] = true
-		for _, child := range b.childFRs(dp) {
-			b.addRealizingDPs(child, set)
+		for _, descendant := range b.activeControllers(child) {
+			if b.isLeafDP(descendant) {
+				leaves[descendant] = true
+			}
+			b.addLeafDescendants(descendant, visited, leaves)
 		}
 	}
 }
 
-// childFRs lists the active FRs whose parent is the DP, in authored order.
-func (b *builder) childFRs(dp model.ID) []model.ID {
-	var children []model.ID
-	for i := range b.core.FRs {
-		fr := &b.core.FRs[i]
-		if fr.Parent != nil && fr.Parent.Target == dp && b.isActiveFR(fr.ID) {
-			children = append(children, fr.ID)
-		}
-	}
-	return children
+// isLeafDP reports whether no active FR has the DP as its parent.
+func (b *builder) isLeafDP(dp model.ID) bool {
+	return !slices.ContainsFunc(b.graph.Children[dp], b.isActiveFR)
 }
 
 func (b *builder) modulesRealizing(dps map[model.ID]bool) []model.ID {
@@ -223,12 +219,13 @@ func realizesAny(refs []model.Ref, dps map[model.ID]bool) bool {
 	return slices.ContainsFunc(refs, func(ref model.Ref) bool { return dps[ref.Target] })
 }
 
-// rtmScenarios lists the scenarios that verify the FR or its criterion, in authored order.
-func (b *builder) rtmScenarios(fr, criterion model.ID) []RTMScenario {
+// rtmScenarios lists the scenarios that verify the criterion, in authored order. A scenario
+// verifies criteria only, never an FR.
+func (b *builder) rtmScenarios(criterion model.ID) []RTMScenario {
 	var scenarios []RTMScenario
 	for i := range b.core.Scenarios {
 		sc := &b.core.Scenarios[i]
-		if containsRef(sc.Verifies.Items, fr) || containsRef(sc.Verifies.Items, criterion) {
+		if containsRef(sc.Verifies.Items, criterion) {
 			scenarios = append(scenarios, RTMScenario{Scenario: b.ref(sc.ID), Evidence: b.rtmEvidenceOf(sc.ID)})
 		}
 	}
@@ -285,6 +282,7 @@ type TradeColumn struct {
 	Context     []Ref
 	Workload    []Ref
 	Horizon     string
+	Basis       string // basis of the candidate's information block; empty when it has none
 	Evidence    []Ref
 	Feasibility string
 	Estimate    string
@@ -340,19 +338,32 @@ func (b *builder) tradeColumn(d *model.Decision, c *model.Candidate) TradeColumn
 	result := b.candidateResult(c.ID)
 	return TradeColumn{
 		Candidate:   b.ref(c.ID),
-		Selected:    isSelected(d, c.ID),
+		Selected:    c.ID == selectedCandidate(d),
 		Version:     text(c.Version),
 		Context:     b.modelRefs(fallbackRef(c.Context, d.Context)),
 		Workload:    b.modelRefs(fallbackRef(c.Workload, d.Workload)),
 		Horizon:     fallbackText(c.Horizon, d.Horizon),
+		Basis:       informationBasis(c.Information),
 		Evidence:    b.refs(b.evidenceFor(c.ID)),
 		Feasibility: result.Feasibility,
 		Estimate:    candidateEstimate(result),
 	}
 }
 
-func isSelected(d *model.Decision, candidate model.ID) bool {
-	return d.Selected != nil && strings.HasSuffix(string(candidate), candidateInfix+*d.Selected)
+// selectedCandidate returns the ID of the candidate that the decision selects, or the empty
+// ID when it selects none. It follows the candidate ID form decision.D.candidate.C.
+func selectedCandidate(d *model.Decision) model.ID {
+	if d.Selected == nil {
+		return ""
+	}
+	return model.ID(string(d.ID) + candidateInfix + *d.Selected)
+}
+
+func informationBasis(information *model.Information) string {
+	if information == nil {
+		return ""
+	}
+	return string(information.Basis)
 }
 
 func fallbackRef(own, fallback *model.Ref) []model.Ref {

@@ -29,10 +29,9 @@ var funcs = template.FuncMap{
 	"cls": func(c string) template.HTML {
 		return template.HTML(fmt.Sprintf(`<span class="cls %[1]s">%[1]s</span>`, template.HTMLEscapeString(c)))
 	},
-	"plural":   plural,
-	"label":    func(name string) string { return labels[name] },
-	"meaning":  func(code string) string { return codeGuides[code].Meaning },
-	"junction": func(j string) string { return junctionMeaning[j] },
+	"plural":  plural,
+	"label":   func(name string) string { return labels[name] },
+	"meaning": func(code string) string { return codeGuides[code].Meaning },
 }
 
 var labels = map[string]string{"source": labelSource, "inferred": labelInferred, "tool": labelTool, "derived": labelDerived, "gap": labelGap}
@@ -85,13 +84,13 @@ func gapTag(s string) template.HTML {
 }
 
 // tabByID finds a tab by its ID, so templates do not depend on the tab order.
-func tabByID(tabs []Tab, id string) Tab {
+func tabByID(tabs []Tab, id string) (Tab, error) {
 	for _, t := range tabs {
 		if t.ID == id {
-			return t
+			return t, nil
 		}
 	}
-	panic("diagram: unknown tab " + id)
+	return Tab{}, fmt.Errorf("diagram: unknown tab %q", id)
 }
 
 // Render writes one self-contained page. Only the fixed, embedded assets are trusted.

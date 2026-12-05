@@ -1,6 +1,7 @@
 package diagram
 
 import (
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -181,15 +182,76 @@ func TestRequirementFRWithoutCriterionHasOneStub(t *testing.T) {
 	// When the intake diagram is built
 	intake := requirementByRoot(t, b.requirementDiagrams(), "fr.intake")
 
-	// Then exactly one dashed stub refines the FR, labelled Not in source
+	// Then exactly one dashed Not in source box refines the FR
+	nodes := nodeByID(intake.Drawing)
 	stubs := 0
-	for _, r := range intake.Relations {
-		if r.Source.ID == "" && r.Relation == "refine" && r.Target.ID == "fr.intake" && r.Label == labelGap {
+	for _, e := range intake.Drawing.Edges {
+		if stub := nodes[e.From]; e.Relation == "refine" && e.To == "fr.intake" && stub.Dashed && stub.Label == labelGap {
 			stubs++
 		}
 	}
 	if stubs != 1 {
-		t.Fatalf("stubs = %d, want 1", stubs)
+		t.Fatalf("stub boxes = %d, want 1", stubs)
+	}
+}
+
+func TestRequirementEachArrowHasDeclaredReferenceOrDerivedLabel(t *testing.T) {
+	// Given every requirement diagram of the fixture
+	b := systemsBuilder(t, graphsFixture)
+
+	// When each row of each link table is read
+	for _, d := range b.requirementDiagrams().Diagrams {
+		for _, part := range d.Parts {
+			for _, r := range part.Relations {
+				// Then it points at the line that declares it, or it is Derived, or it is a gap stub
+				declared := r.Location != "" && r.Source.ID != ""
+				if !declared && r.Label != labelDerived && r.Label != labelGap {
+					t.Errorf("%s %s %s (%s) has no declared reference", r.Source.ID, r.Relation, r.Target.ID, r.Label)
+				}
+			}
+		}
+	}
+}
+
+func TestRequirementLinksDeclaredByAnInferredFRAreInferred(t *testing.T) {
+	// Given fr.route and its child fr.plan_route come from inference
+	b := systemsBuilder(t, graphsFixture)
+	inferred := model.OriginInferred
+	b.frs["fr.route"].Origin = &inferred
+	b.frs["fr.plan_route"].Origin = &inferred
+
+	// When the route diagram is built
+	route := requirementByRoot(t, b.requirementDiagrams(), "fr.route")
+
+	// Then the trace, bounded_by, and deriveReqt links that those FRs declare are Inferred
+	want := []struct{ source, relation, target string }{
+		{"fr.route", "trace", "need.fast_response"},
+		{"constraint.budget", "bounded_by", "fr.route"},
+		{"fr.plan_route", "deriveReqt", "fr.route"},
+	}
+	for _, w := range want {
+		if !hasRelation(route.Relations, w.source, w.relation, w.target, labelInferred) {
+			t.Errorf("%s %s %s is not Inferred", w.source, w.relation, w.target)
+		}
+	}
+}
+
+func TestRequirementBoxShowsCitesAsHoverText(t *testing.T) {
+	// Given fr.route cites a source
+	b := systemsBuilder(t, graphsFixture)
+	b.frs["fr.route"].Cites = []model.Ref{{Target: "source.dispatch_study"}}
+
+	// When the route diagram is built
+	route := requirementByRoot(t, b.requirementDiagrams(), "fr.route")
+
+	// Then the FR box names the citation, and no arrow stands for it
+	if note := findNode(t, route.Drawing, "fr.route").Note; note != "Cites source.dispatch_study" {
+		t.Fatalf("note = %q, want the citation", note)
+	}
+	for _, e := range route.Drawing.Edges {
+		if e.To == "source.dispatch_study" {
+			t.Fatal("the citation is drawn as an arrow")
+		}
 	}
 }
 
@@ -287,6 +349,15 @@ func TestRequirementWithoutRootFRHasNoData(t *testing.T) {
 	}
 }
 
+// onlyDrawing returns the junction drawing of a view that the size guard keeps whole.
+func onlyDrawing(t *testing.T, view JunctionDiagramView) GraphDrawing {
+	t.Helper()
+	if len(view.Drawings) != 1 {
+		t.Fatalf("junction view has %d drawings, want 1", len(view.Drawings))
+	}
+	return view.Drawings[0]
+}
+
 func TestJunctionKindsMatchEngineeringRows(t *testing.T) {
 	// Given the fixture scopes and the engineering rows for them
 	b := systemsBuilder(t, graphsFixture)
@@ -295,31 +366,43 @@ func TestJunctionKindsMatchEngineeringRows(t *testing.T) {
 
 	// When each engineering row is compared with the diagram
 	for _, row := range rows {
-		// Then the diagram shows the same kind, in a junction circle with the same text
+		// Then the diagram holds the same row, and its junction circle reads the same kind
 		scope := findScope(t, view, row.ScopeID)
-		if scope.Kind != row.Junction {
-			t.Fatalf("%s kind = %s, engineering row says %s", row.ScopeID, scope.Kind, row.Junction)
+		if !reflect.DeepEqual(scope.JunctionRow, row) {
+			t.Fatalf("%s diagram row = %+v, engineering row = %+v", row.ScopeID, scope.JunctionRow, row)
 		}
-		if text := findNode(t, view.Drawing, "junction:"+row.ScopeID).Text; text != row.Junction {
-			t.Fatalf("%s circle reads %q, want %q", row.ScopeID, text, row.Junction)
+		if circle := findNode(t, onlyDrawing(t, view), "junction:"+row.ScopeID); !hasLineText(circle, row.Junction) {
+			t.Fatalf("%s circle does not read %q: %+v", row.ScopeID, row.Junction, circle.Lines)
 		}
 	}
 }
 
-func TestJunctionUnresolvedScopeShowsQuestionMark(t *testing.T) {
+func TestJunctionUnresolvedScopeShowsQuestionMarkOnBothViews(t *testing.T) {
 	// Given the route_engine scope has an unresolved classification
 	b := systemsBuilder(t, graphsFixture)
 	b.scopes["dp.route_engine"].Classification = assessment.Unresolved
 
-	// When the junction diagram is built
+	// When the engineering rows and the junction diagram are built
+	rows := b.junctions()
 	view := b.junctionDiagram()
 
-	// Then the scope shows a question mark and does not guess S, C, or F
-	if kind := findScope(t, view, "dp.route_engine").Kind; kind != "?" {
-		t.Fatalf("kind = %q, want ?", kind)
+	// Then the engineering tab keeps the scope with "?" and its meaning, instead of dropping it
+	var row *JunctionRow
+	for i := range rows {
+		if rows[i].ScopeID == "dp.route_engine" {
+			row = &rows[i]
+		}
 	}
-	if text := findNode(t, view.Drawing, "junction:dp.route_engine").Text; text != "?" {
-		t.Fatalf("circle reads %q, want ?", text)
+	if row == nil || row.Junction != "?" || row.Meaning == "" {
+		t.Fatalf("engineering row = %+v, want junction ? with a meaning", row)
+	}
+	// And the diagram shows "?", does not guess S, C, or F, and links to the matrix as the cause
+	scope := findScope(t, view, "dp.route_engine")
+	if scope.Junction != "?" || scope.Cause != matrixAnchor("dp.route_engine") {
+		t.Fatalf("junction = %q cause = %q, want ? and the matrix anchor", scope.Junction, scope.Cause)
+	}
+	if circle := findNode(t, onlyDrawing(t, view), "junction:dp.route_engine"); !hasLineText(circle, "?") {
+		t.Fatalf("circle does not read ?: %+v", circle.Lines)
 	}
 }
 
@@ -331,10 +414,31 @@ func TestJunctionDPWithoutModuleIsDashedBox(t *testing.T) {
 	view := b.junctionDiagram()
 
 	// Then its box is dashed, shows its ID, and is labelled Not in source
-	box := findNode(t, view.Drawing, "dp.load_balancer")
+	box := findNode(t, onlyDrawing(t, view), "dp.load_balancer")
 	if !box.Dashed || box.Label != labelGap || !hasLineText(box, "dp.load_balancer") {
 		t.Fatalf("dp.load_balancer box = %+v", box)
 	}
+}
+
+func TestJunctionDPWithTwoModulesListsBoth(t *testing.T) {
+	// Given a second module also realizes dp.call_form
+	b := systemsBuilder(t, graphsFixture)
+	b.core.Modules = append(b.core.Modules, model.Module{Header: model.Header{ID: "module.form_backup"}, Realizes: model.Optional[model.Ref]{Present: true, Items: []model.Ref{{Target: "dp.call_form"}}}})
+
+	// When the junction diagram is built
+	view := b.junctionDiagram()
+
+	// Then the part names both modules, so the list does not hide a declared realization
+	for _, part := range findScope(t, view, "dp.intake_form").Parts {
+		if part.DP.ID != "dp.call_form" {
+			continue
+		}
+		if len(part.Modules) != 2 || part.Modules[0].ID != "module.intake" || part.Modules[1].ID != "module.form_backup" {
+			t.Fatalf("dp.call_form modules = %+v, want module.intake and module.form_backup", part.Modules)
+		}
+		return
+	}
+	t.Fatal("dp.call_form is not a part of dp.intake_form")
 }
 
 func TestJunctionNestedScopeReplacesParentDPBox(t *testing.T) {
@@ -345,7 +449,7 @@ func TestJunctionNestedScopeReplacesParentDPBox(t *testing.T) {
 	view := b.junctionDiagram()
 
 	// Then no box stands for dp.intake_form, and its nested junction is in the parent order
-	for _, n := range view.Drawing.Nodes {
+	for _, n := range onlyDrawing(t, view).Nodes {
 		if n.ID == "dp.intake_form" {
 			t.Fatal("dp.intake_form still has a box")
 		}
@@ -368,7 +472,7 @@ func TestJunctionInactiveDPsAreAbsent(t *testing.T) {
 
 	// Then neither appears as a box or as a list part
 	for _, id := range []string{"dp.report_stream", "dp.report_manual"} {
-		for _, n := range view.Drawing.Nodes {
+		for _, n := range onlyDrawing(t, view).Nodes {
 			if n.ID == id {
 				t.Fatalf("inactive %s has a box", id)
 			}
@@ -388,13 +492,13 @@ func TestJunctionOrderArrowsFollowDesignOrder(t *testing.T) {
 	b := systemsBuilder(t, graphsFixture)
 
 	// When the junction diagram is built
-	view := b.junctionDiagram()
+	edges := onlyDrawing(t, b.junctionDiagram()).Edges
 
 	// Then an order arrow joins each part to the next one, in that order
-	if len(edgesNamed(view.Drawing.Edges, "junction:dp.intake_form", "order", "junction:dp.route_engine")) != 1 {
+	if len(edgesNamed(edges, "junction:dp.intake_form", "order", "junction:dp.route_engine")) != 1 {
 		t.Fatal("no order arrow from intake_form to route_engine")
 	}
-	if len(edgesNamed(view.Drawing.Edges, "junction:dp.route_engine", "order", "dp.report_job")) != 1 {
+	if len(edgesNamed(edges, "junction:dp.route_engine", "order", "dp.report_job")) != 1 {
 		t.Fatal("no order arrow from route_engine to report_job")
 	}
 }
@@ -404,17 +508,12 @@ func TestJunctionFeedbackScopeDrawsReturnArrow(t *testing.T) {
 	b := systemsBuilder(t, graphsFixture)
 
 	// When the junction diagram is built
-	view := b.junctionDiagram()
+	edges := onlyDrawing(t, b.junctionDiagram()).Edges
 
-	// Then one feedback arrow returns inside that scope
-	var feedback []GraphEdge
-	for _, e := range view.Drawing.Edges {
-		if e.Relation == "feedback" {
-			feedback = append(feedback, e)
-		}
-	}
-	if len(feedback) != 1 || feedback[0].From == feedback[0].To {
-		t.Fatalf("feedback arrows = %+v, want one arrow between two parts", feedback)
+	// Then one feedback arrow returns from the last part to the first
+	feedback := edgesNamed(edges, "dp.load_balancer", "feedback", "dp.route_solver")
+	if len(feedback) != 1 {
+		t.Fatalf("feedback arrows = %+v, want one from dp.load_balancer to dp.route_solver", feedback)
 	}
 }
 
@@ -434,6 +533,7 @@ func TestJunctionListShowsCouplingRecordAndBound(t *testing.T) {
 func TestJunctionDiagramHasNoDataWithoutScopes(t *testing.T) {
 	// Given the builder has no assessed scopes
 	b := systemsBuilder(t, graphsFixture)
+	b.res.Scopes = nil
 	b.scopes = map[model.ID]*assessment.ScopeResult{}
 
 	// When the junction view is built
@@ -463,5 +563,51 @@ func TestJunctionDiagramLabelsAndGeometry(t *testing.T) {
 
 	// When the drawing is checked
 	// Then each node and arrow has one known label and each arrow meets its boxes
-	checkDrawingLabelsAndGeometry(t, b.junctionDiagram().Drawing)
+	checkDrawingLabelsAndGeometry(t, onlyDrawing(t, b.junctionDiagram()))
+}
+
+// wideScope is a scope of n DPs that no module realizes, with IDs that start with prefix.
+func wideScope(id, prefix string, n int) JunctionScope {
+	scope := JunctionScope{JunctionRow: JunctionRow{Scope: Ref{ID: id}, ScopeID: id, Junction: "S"}}
+	for i := range n {
+		scope.Parts = append(scope.Parts, JunctionPart{DP: Ref{ID: fmt.Sprintf("%s%d", prefix, i)}, Label: labelGap})
+	}
+	return scope
+}
+
+func TestLargeJunctionTreeSplitsByNestedScope(t *testing.T) {
+	// Given a chained root scope with three nested scopes of fifty DPs each
+	nested := []JunctionScope{wideScope("dp.a", "dp.a.", 50), wideScope("dp.b", "dp.b.", 50), wideScope("dp.c", "dp.c.", 50)}
+	root := JunctionScope{JunctionRow: JunctionRow{Scope: Ref{ID: "design"}, ScopeID: "design", Junction: "C"}}
+	for _, s := range nested {
+		root.Parts = append(root.Parts, JunctionPart{DP: s.Scope, Nested: s.Scope})
+	}
+
+	// When the drawings are built
+	drawings := junctionDrawings(append([]JunctionScope{root}, nested...))
+
+	// Then the root and each nested scope get a drawing within the size guard
+	if len(drawings) != 4 {
+		t.Fatalf("got %d drawings, want 4", len(drawings))
+	}
+	boxes := map[string]int{}
+	for _, d := range drawings {
+		if len(d.Nodes) > maxDiagramNodes {
+			t.Errorf("%s has %d nodes, want at most %d", d.Title, len(d.Nodes), maxDiagramNodes)
+		}
+		for _, n := range d.Nodes {
+			boxes[n.ID]++
+		}
+	}
+	// And each DP box is drawn once, and the root keeps its order arrows between nested junctions
+	for _, s := range nested {
+		for _, p := range s.Parts {
+			if boxes[p.DP.ID] != 1 {
+				t.Errorf("%s is drawn %d times, want 1", p.DP.ID, boxes[p.DP.ID])
+			}
+		}
+	}
+	if len(edgesNamed(drawings[0].Edges, "junction:dp.a", "order", "junction:dp.b")) != 1 {
+		t.Error("the root drawing lost the order arrow from dp.a to dp.b")
+	}
 }

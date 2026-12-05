@@ -11,6 +11,7 @@ var (
 	indexCard   = regexp.MustCompile(`<a class="view" href="#(se-d\d+)">`)
 	elementID   = regexp.MustCompile(` id="([^"]+)"`)
 	gridCaption = regexp.MustCompile(`<caption>Matrix for master</caption>`)
+	diagramID   = regexp.MustCompile(` id="se-d\d+"`)
 )
 
 const systemsFixture = "internal/diagram/testdata/systems.ad.hcl"
@@ -54,7 +55,7 @@ func section(t *testing.T, page, id string) string {
 		t.Fatalf("no element %s", id)
 	}
 	rest := page[start+1:]
-	if end := regexp.MustCompile(` id="se-d\d+"`).FindStringIndex(rest); end != nil {
+	if end := diagramID.FindStringIndex(rest); end != nil {
 		return rest[:end[0]]
 	}
 	return rest

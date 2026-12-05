@@ -26,12 +26,13 @@ type GraphDrawing struct {
 	Edges  []GraphEdge
 }
 
-// GraphNode is a box or circle on a drawing. Its line positions are absolute.
+// GraphNode is a box or circle on a drawing. Its line positions are absolute. Note is the
+// hover text of the node, for example the sources that its record cites.
 type GraphNode struct {
 	ID     string
 	Shape  string
-	Text   string
 	Label  string
+	Note   string
 	Dashed bool
 	X, Y   int
 	Width  int
@@ -57,23 +58,27 @@ type Point struct {
 }
 
 // graphNode is a node before placement: its grid cell and what it says.
-// Line DY values are relative to the top of the node.
+// Line DY values are relative to the top of the node. Branch is the top-level branch
+// that drew the node, for the size guard; branch 0 holds the root's own nodes.
 type graphNode struct {
 	ID     string
 	Shape  string
 	Col    int
 	Row    int
-	Text   string
 	Label  string
+	Note   string
 	Dashed bool
 	Lines  []NodeLine
+	Branch int
 }
 
-// graphLink is one arrow between two node IDs and the table row it stands for.
+// graphLink is one arrow between two node IDs, the table row it stands for, and the
+// top-level branch that drew it.
 type graphLink struct {
-	From string
-	To   string
-	Row  Relation
+	From   string
+	To     string
+	Row    Relation
+	Branch int
 }
 
 // graphPart is one drawing's worth of a larger graph.
@@ -118,7 +123,7 @@ func placeNode(n graphNode) GraphNode {
 	x := graphMargin + n.Col*(nodeWidth+graphColumnGap)
 	y := graphMargin + n.Row*(nodeHeight+graphRowGap)
 	node := GraphNode{
-		ID: n.ID, Shape: n.Shape, Text: n.Text, Label: n.Label, Dashed: n.Dashed,
+		ID: n.ID, Shape: n.Shape, Label: n.Label, Note: n.Note, Dashed: n.Dashed,
 		X: x, Y: y, Width: nodeWidth, Height: nodeHeight,
 		CX: x + nodeWidth/2, CY: y + nodeHeight/2,
 	}
@@ -222,63 +227,51 @@ func stackRows(nodes []graphNode) {
 }
 
 // splitGraph returns the graph whole when it fits in limit nodes. Otherwise it packs the
-// branches that hang off root into parts of at most limit nodes, with root in each part.
+// branches, in order, into parts of at most limit nodes; a branch larger than that gets
+// a part of its own. Each part holds root, the nodes and links of its branches, and a
+// copy of each node that its links reach in another branch, so no arrow loses an end
+// and a node that several branches share does not merge them.
 func splitGraph(nodes []graphNode, links []graphLink, root string, limit int) []graphPart {
 	if len(nodes) <= limit {
-		stackRows(nodes)
 		return []graphPart{{Nodes: nodes, Links: links}}
 	}
-	branches := branchesOf(nodes, links, root)
+	reach := branchReach(nodes, links, root)
 	var parts []graphPart
-	for i, group := range packBranches(branches, limit-1) {
-		part := partOf(nodes, links, root, branches, group, i == 0)
-		stackRows(part.Nodes)
-		parts = append(parts, part)
+	for _, group := range packBranches(reach, limit-1) {
+		parts = append(parts, partOf(nodes, links, root, reach, group))
 	}
 	return parts
 }
 
-// branchesOf groups every node except root into connected branches, in order of appearance.
-func branchesOf(nodes []graphNode, links []graphLink, root string) [][]string {
-	adjacent := map[string][]string{}
-	for _, l := range links {
-		if l.From != root && l.To != root {
-			adjacent[l.From] = append(adjacent[l.From], l.To)
-			adjacent[l.To] = append(adjacent[l.To], l.From)
+// branchReach gives, for each branch, the set of nodes other than root that it draws:
+// its own nodes and the ends of its links.
+func branchReach(nodes []graphNode, links []graphLink, root string) []map[string]bool {
+	var reach []map[string]bool
+	add := func(branch int, id string) {
+		for len(reach) <= branch {
+			reach = append(reach, map[string]bool{})
+		}
+		if id != root {
+			reach[branch][id] = true
 		}
 	}
-	seen := map[string]bool{root: true}
-	var branches [][]string
 	for _, n := range nodes {
-		if !seen[n.ID] {
-			branches = append(branches, collectBranch(n.ID, adjacent, seen))
-		}
+		add(n.Branch, n.ID)
 	}
-	return branches
+	for _, l := range links {
+		add(l.Branch, l.From)
+		add(l.Branch, l.To)
+	}
+	return reach
 }
 
-// collectBranch walks outward from start breadth first and marks every node it reaches.
-func collectBranch(start string, adjacent map[string][]string, seen map[string]bool) []string {
-	seen[start] = true
-	branch := []string{start}
-	for i := 0; i < len(branch); i++ {
-		for _, next := range adjacent[branch[i]] {
-			if !seen[next] {
-				seen[next] = true
-				branch = append(branch, next)
-			}
-		}
-	}
-	return branch
-}
-
-// packBranches groups branch indexes in order so each group holds at most capacity nodes.
-// A branch larger than capacity gets a group of its own.
-func packBranches(branches [][]string, capacity int) [][]int {
+// packBranches groups branch indexes in order so each group reaches at most capacity
+// nodes. A branch larger than capacity gets a group of its own.
+func packBranches(reach []map[string]bool, capacity int) [][]int {
 	var groups [][]int
 	var current []int
 	size := 0
-	for i, branch := range branches {
+	for i, branch := range reach {
 		if len(current) > 0 && size+len(branch) > capacity {
 			groups = append(groups, current)
 			current, size = nil, 0
@@ -292,41 +285,27 @@ func packBranches(branches [][]string, capacity int) [][]int {
 	return groups
 }
 
-// partOf collects the root, the nodes of the chosen branches, and the links they own.
-// Links that touch only root belong to the first group.
-func partOf(nodes []graphNode, links []graphLink, root string, branches [][]string, group []int, first bool) graphPart {
-	owner := map[string]int{}
-	for i, branch := range branches {
-		for _, id := range branch {
-			owner[id] = i
-		}
-	}
+// partOf collects root, the nodes that the chosen branches reach, and the links of the
+// chosen branches, each in the given order.
+func partOf(nodes []graphNode, links []graphLink, root string, reach []map[string]bool, group []int) graphPart {
 	chosen := map[int]bool{}
-	for _, i := range group {
-		chosen[i] = true
+	drawn := map[string]bool{root: true}
+	for _, branch := range group {
+		chosen[branch] = true
+		for id := range reach[branch] { // set union: the order does not matter
+			drawn[id] = true
+		}
 	}
 	var part graphPart
 	for _, n := range nodes {
-		if n.ID == root || chosen[owner[n.ID]] {
+		if drawn[n.ID] {
 			part.Nodes = append(part.Nodes, n)
 		}
 	}
 	for _, l := range links {
-		owned := linkOwner(l, root, owner)
-		if (owned == -1 && first) || chosen[owned] {
+		if chosen[l.Branch] {
 			part.Links = append(part.Links, l)
 		}
 	}
 	return part
-}
-
-// linkOwner returns the branch a link belongs to, or -1 when it joins root to root.
-func linkOwner(l graphLink, root string, owner map[string]int) int {
-	if l.From != root {
-		return owner[l.From]
-	}
-	if l.To != root {
-		return owner[l.To]
-	}
-	return -1
 }

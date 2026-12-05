@@ -23,6 +23,35 @@ func systemsPage(t *testing.T, candidate string) Page {
 	return buildFixture(t, validate.Request{Path: filepath.Join("testdata", systemsFixture), Profile: "source", Candidate: candidate})
 }
 
+// minimalWithoutReplyTime builds the minimal example without the criterion of report_reading.
+func minimalWithoutReplyTime(t *testing.T) Page {
+	t.Helper()
+	source, err := os.ReadFile(minimalExample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := regexp.MustCompile(`(?s)  criterion "reply_time" \{.*?\n  \}\n`)
+	if !cut.Match(source) {
+		t.Fatal("the example no longer has the reply_time criterion")
+	}
+	path := filepath.Join(t.TempDir(), "no_criterion.ad.hcl")
+	if err := os.WriteFile(path, cut.ReplaceAll(source, nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return buildFixture(t, validate.Request{Path: path, Profile: "source"})
+}
+
+// renderView renders one named template of the page with the view, so a test sees only that
+// diagram and not the fixed "About" text, which names the same gap labels.
+func renderView(t *testing.T, name string, view any) string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := pageTemplate.ExecuteTemplate(&out, name, view); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
 func idsOf(refs []Ref) []string {
 	ids := make([]string, 0, len(refs))
 	for _, ref := range refs {
@@ -50,13 +79,12 @@ func scenarioIDs(scenarios []RTMScenario) []string {
 	return ids
 }
 
-func renderPage(t *testing.T, page Page) string {
-	t.Helper()
-	var out bytes.Buffer
-	if err := Render(&out, page); err != nil {
-		t.Fatal(err)
+func tradeDPIDs(cell TradeCell) []string {
+	ids := make([]string, 0, len(cell.DPs))
+	for _, dp := range cell.DPs {
+		ids = append(ids, dp.DP.ID)
 	}
-	return out.String()
+	return ids
 }
 
 func TestRTMHasOneRowForEachCriterion(t *testing.T) {
@@ -87,19 +115,7 @@ func TestRTMHasOneRowForEachCriterion(t *testing.T) {
 
 func TestRTMAddsOneRowForFRWithoutCriterion(t *testing.T) {
 	// Given the minimal example with the criterion of report_reading removed
-	source, err := os.ReadFile(minimalExample)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cut := regexp.MustCompile(`(?s)  criterion "reply_time" \{.*?\n  \}\n`)
-	if !cut.Match(source) {
-		t.Fatal("the example no longer has the reply_time criterion")
-	}
-	path := filepath.Join(t.TempDir(), "no_criterion.ad.hcl")
-	if err := os.WriteFile(path, cut.ReplaceAll(source, nil), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	page := buildFixture(t, validate.Request{Path: path, Profile: "source"})
+	page := minimalWithoutReplyTime(t)
 
 	// When the RTM view is read
 	view := page.Systems.RTM
@@ -228,6 +244,19 @@ func TestRTMScenarioWithoutEvidenceHasNoRecordedResult(t *testing.T) {
 	}
 }
 
+func TestRTMRendersNoRecordedResultForScenarioWithoutEvidence(t *testing.T) {
+	// Given the systems fixture, where the plan_time scenarios have no evidence
+	page := systemsPage(t, "")
+
+	// When the RTM is rendered
+	out := renderView(t, "se-d6", page.Systems.RTM)
+
+	// Then the RTM shows the gap for a scenario without a recorded result
+	if !strings.Contains(out, "No recorded result") {
+		t.Fatal("RTM does not show No recorded result")
+	}
+}
+
 func TestRTMCriterionWithoutScenarioHasNoScenario(t *testing.T) {
 	// Given the usable criterion, which no scenario verifies
 	page := systemsPage(t, "")
@@ -274,25 +303,12 @@ func TestRTMCaptionCountsRowsAndFullChains(t *testing.T) {
 	// Given the systems fixture, which has seven criterion rows and one full chain
 	page := systemsPage(t, "")
 
-	// When the page is rendered
-	out := renderPage(t, page)
+	// When the RTM is rendered
+	out := renderView(t, "se-d6", page.Systems.RTM)
 
 	// Then the caption of the RTM gives both counts
-	if !strings.Contains(out, "7 criterion rows, 1 with a full chain") {
+	if !strings.Contains(out, "<caption>7 criterion rows, 1 with a full chain</caption>") {
 		t.Fatal("RTM caption does not give the row and full chain counts")
-	}
-}
-
-func TestRTMReportsNoResultForScenarioWithoutEvidence(t *testing.T) {
-	// Given the systems fixture, where the plan_time scenarios have no evidence
-	page := systemsPage(t, "")
-
-	// When the page is rendered
-	out := renderPage(t, page)
-
-	// Then the page shows the gap for a scenario without a recorded result
-	if !strings.Contains(out, "No recorded result") {
-		t.Fatal("page does not show No recorded result")
 	}
 }
 
@@ -360,14 +376,6 @@ func TestTradeCellsListOnlyTheCandidatesDPsThatControlTheFR(t *testing.T) {
 	if got := tradeDPIDs(cells[1]); !slices.Equal(got, []string{"dp.report_stream"}) {
 		t.Fatalf("stream cell = %v", got)
 	}
-}
-
-func tradeDPIDs(cell TradeCell) []string {
-	ids := make([]string, 0, len(cell.DPs))
-	for _, dp := range cell.DPs {
-		ids = append(ids, dp.DP.ID)
-	}
-	return ids
 }
 
 func TestTradeMarksInactiveDPsOfTheDefaultSnapshot(t *testing.T) {
@@ -438,29 +446,44 @@ func TestTradeCandidateWithEvidenceShowsItsEvidenceAndEstimate(t *testing.T) {
 	}
 }
 
+func TestTradeColumnsShowTheInformationBasisOfEachCandidate(t *testing.T) {
+	// Given the systems fixture, where batch has measured information and stream has unknown information
+	page := systemsPage(t, "")
+
+	// When the columns are read
+	columns := page.Systems.Trades.Studies[0].Columns
+
+	// Then each column carries the basis of its candidate's information block
+	if columns[0].Basis != "measured" || columns[1].Basis != "unknown" {
+		t.Fatalf("bases = %q, %q, want measured, unknown", columns[0].Basis, columns[1].Basis)
+	}
+}
+
 func TestTradeRendersInsufficientEvidenceForStreamCandidate(t *testing.T) {
 	// Given the systems fixture, whose stream candidate has no estimate
 	page := systemsPage(t, "")
 
-	// When the page is rendered
-	out := renderPage(t, page)
+	// When the trade study is rendered
+	out := renderView(t, "se-d12", page.Systems.Trades)
 
-	// Then the page says that the stream candidate has insufficient evidence
+	// Then the study says that a candidate has insufficient evidence
 	if !strings.Contains(out, "Insufficient evidence") {
-		t.Fatal("page does not show Insufficient evidence")
+		t.Fatal("trade study does not show Insufficient evidence")
 	}
 }
 
-func TestTradeHasNoDataWithoutDecision(t *testing.T) {
+func TestTradeShowsOneGapCardWithoutDecision(t *testing.T) {
 	// Given the minimal example, which has requirements but no decision
 	page := buildFixture(t, validate.Request{Path: minimalExample, Profile: "source"})
 
-	// When the views are read
-	// Then the RTM has rows, and the trade study has no data
-	if !page.Systems.RTM.HasData() {
-		t.Fatal("RTM has no data for the minimal example")
-	}
+	// When the trade study is rendered
+	out := renderView(t, "se-d12", page.Systems.Trades)
+
+	// Then it shows one gap card and no table
 	if page.Systems.Trades.HasData() {
 		t.Fatal("trade study has data without a decision")
+	}
+	if strings.Count(out, "gapcard") != 1 || strings.Contains(out, "<table") {
+		t.Fatalf("trade study without a decision = %q, want one gap card", out)
 	}
 }

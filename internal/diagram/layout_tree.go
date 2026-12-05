@@ -10,8 +10,6 @@ const (
 	treeArrowHalf   = 4
 	treeDiamondLen  = 12
 	treeDiamondHalf = 5
-	treeCompGap     = 8
-	treeLineBottom  = 16
 )
 
 // treeShape is a forest of boxes. Children[i] lists the boxes directly under box i,
@@ -82,6 +80,9 @@ func layoutForest[K comparable](keys []K, children map[K][]K, heights []int) pla
 	return placedForest{Shape: shape, Boxes: boxes, Bottom: bottom}
 }
 
+// forestShape walks the forest from its roots and attaches each key under the first parent that
+// reaches it. A key that no other key lists is a root, and a key that only a cycle reaches
+// becomes a root in authored order.
 func forestShape[K comparable](keys []K, children map[K][]K, heights []int) treeShape {
 	index := make(map[K]int, len(keys))
 	for i, key := range keys {
@@ -186,54 +187,6 @@ func uniformHeights(n int) []int {
 	return heights
 }
 
-// partsByBranch splits items into parts for the size guard. Items keep their order,
-// and each branch stays whole in one part.
-func partsByBranch[T any, B comparable](items []T, branch func(T) B) [][]T {
-	if len(items) == 0 {
-		return nil
-	}
-	sizes := make([]int, len(items))
-	branches := make([]B, len(items))
-	for i, item := range items {
-		sizes[i] = 1
-		branches[i] = branch(item)
-	}
-	var parts [][]T
-	for _, group := range splitByBranch(sizes, branches) {
-		part := make([]T, 0, len(group))
-		for _, i := range group {
-			part = append(part, items[i])
-		}
-		parts = append(parts, part)
-	}
-	return parts
-}
-
-// splitByBranch groups item indexes by branch when the total size is over the
-// diagram limit. Groups follow the order of first use, and every item is in one group.
-func splitByBranch[B comparable](sizes []int, branches []B) [][]int {
-	total := 0
-	for _, size := range sizes {
-		total += size
-	}
-	if total <= maxDiagramNodes {
-		return [][]int{indexes(len(sizes))}
-	}
-	var order []B
-	groups := make(map[B][]int)
-	for i, branch := range branches {
-		if _, seen := groups[branch]; !seen {
-			order = append(order, branch)
-		}
-		groups[branch] = append(groups[branch], i)
-	}
-	parts := make([][]int, 0, len(order))
-	for _, branch := range order {
-		parts = append(parts, groups[branch])
-	}
-	return parts
-}
-
 // elbowPath draws a line from a right edge to a left edge, bending halfway between.
 func elbowPath(x1, y1, x2, y2 int) string {
 	mid := (x1 + x2) / 2
@@ -290,12 +243,11 @@ type TreeBox struct {
 }
 
 // TreeEdge is one line of a tree drawing. Arrow is the points of the head or diamond,
-// and it is empty for a plain line. Class is "influence" for a dashed line.
+// and it is empty for a plain line. Label is the origin label shown in the title.
 type TreeEdge struct {
 	From, To string
 	Path     string
 	Arrow    string
-	Class    string
 	Label    string
 }
 

@@ -49,3 +49,26 @@ func TestPlaceTreeReturnsDepthOfEachNode(t *testing.T) {
 		}
 	}
 }
+
+func TestLayoutForestPlacesEachNodeOfACycleOnce(t *testing.T) {
+	// Given a and b that list each other as children, and c that lists itself
+	keys := []string{"a", "b", "c"}
+	children := map[string][]string{"a": {"b"}, "b": {"a"}, "c": {"c"}}
+	// When the forest is laid out
+	forest := layoutForest(keys, children, uniformHeights(len(keys)))
+	// Then the walk ends, and each node is a root or the child of exactly one node
+	seen := make([]int, len(keys))
+	for _, root := range forest.Shape.Roots {
+		seen[root]++
+	}
+	for _, kids := range forest.Shape.Children {
+		for _, kid := range kids {
+			seen[kid]++
+		}
+	}
+	for i, count := range seen {
+		if count != 1 {
+			t.Errorf("%s placed %d times, want once", keys[i], count)
+		}
+	}
+}

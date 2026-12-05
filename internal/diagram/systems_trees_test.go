@@ -2,18 +2,110 @@ package diagram
 
 import (
 	"bytes"
+	"fmt"
+	"math/big"
+	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/axiomatic-design-hcl/adhcl/internal/model"
 	"github.com/axiomatic-design-hcl/adhcl/internal/validate"
 )
+
+// decompositionModel has a DP that controls two FRs, a DP that shares one of them, and a
+// proposed alternative DP whose child FR is outside the snapshot.
+const decompositionModel = `design "d" {
+  boundary = "A test boundary."
+}
+
+need "n" {
+  statement = "A need."
+}
+
+fr "x" {
+  need      = [need.n]
+  statement = "Do x."
+}
+
+fr "y" {
+  need      = [need.n]
+  statement = "Do y."
+}
+
+dp "a" {
+  controls       = [fr.x, fr.y]
+  responsibility = "A."
+  decision       = "selected"
+}
+
+dp "b" {
+  controls       = [fr.y]
+  responsibility = "B."
+  decision       = "selected"
+}
+
+dp "b_alt" {
+  controls       = [fr.y]
+  responsibility = "B alternative."
+  decision       = "proposed"
+}
+
+fr "c" {
+  parent    = dp.b
+  statement = "Do c."
+}
+
+dp "c" {
+  controls       = [fr.c]
+  responsibility = "C."
+  decision       = "selected"
+}
+
+fr "alt_child" {
+  parent    = dp.b_alt
+  statement = "Do the alternative child."
+}
+
+dp "alt_child" {
+  controls       = [fr.alt_child]
+  responsibility = "Alternative child."
+  decision       = "proposed"
+}
+`
 
 func treeFixture(t *testing.T) Page {
 	t.Helper()
 	return buildFixture(t, validate.Request{Path: filepath.Join("testdata", "systems.ad.hcl"), Profile: "source"})
+}
+
+func decompositionPage(t *testing.T) Page {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "decomposition.ad.hcl")
+	if err := os.WriteFile(path, []byte(decompositionModel), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return buildFixture(t, validate.Request{Path: path, Profile: "source"})
+}
+
+func renderedPage(t *testing.T, page Page) string {
+	t.Helper()
+	var out bytes.Buffer
+	if err := Render(&out, page); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+// sectionHTML is the part of a rendered page from one section anchor to the next.
+func sectionHTML(t *testing.T, html, anchor, next string) string {
+	t.Helper()
+	start, end := strings.Index(html, `id="`+anchor+`"`), strings.Index(html, `id="`+next+`"`)
+	if start < 0 || end < start {
+		t.Fatalf("no section from %s to %s", anchor, next)
+	}
+	return html[start:end]
 }
 
 func onlyTreePart(t *testing.T, parts []TreePart) TreePart {
@@ -103,6 +195,16 @@ func arrowTargets(edges []TreeEdge, from string) []string {
 	return targets
 }
 
+// compartmentLine is the first line under a compartment name in a module box.
+func compartmentLine(box TreeBox, name string) string {
+	for i, line := range box.Lines[:len(box.Lines)-1] {
+		if line.Text == name {
+			return box.Lines[i+1].Text
+		}
+	}
+	return ""
+}
+
 func detailNamed(details []TreeDetail, name string) *TreeDetail {
 	for i := range details {
 		if details[i].Name == name {
@@ -150,6 +252,9 @@ func TestDecompositionNumbersMatchProductTab(t *testing.T) {
 	part := onlyTreePart(t, page.Systems.Decomposition.Parts)
 	// When each drawn box is compared with its row
 	for _, row := range page.Lists.FRs {
+		if !row.Active {
+			continue
+		}
 		// Then the FR box shows the same number as the row
 		if box := boxByID(t, part.Drawing.Boxes, row.ID); box.Number != row.Number {
 			t.Errorf("%s box number %q, row number %q", row.ID, box.Number, row.Number)
@@ -197,6 +302,62 @@ func TestDecompositionArrowGoesFromDPToEachChildFR(t *testing.T) {
 	}
 }
 
+func TestDecompositionArrowFollowsParentField(t *testing.T) {
+	// Given dp.a controls fr.x and fr.y, dp.b also controls fr.y, and only fr.c names dp.b as its parent
+	part := onlyTreePart(t, decompositionPage(t).Systems.Decomposition.Parts)
+	// When the arrows that start at dp.a and dp.b are read
+	fromA := arrowTargets(part.Drawing.Edges, "dp.a")
+	fromB := arrowTargets(part.Drawing.Edges, "dp.b")
+	// Then only dp.b has an arrow, to fr.c, since no FR names dp.a as its parent
+	if len(fromA) != 0 || !slices.Equal(fromB, []string{"fr.c"}) {
+		t.Errorf("arrows from dp.a = %v, from dp.b = %v, want none and [fr.c]", fromA, fromB)
+	}
+}
+
+func TestDecompositionLeavesOutChildFRsOfInactiveDP(t *testing.T) {
+	// Given fr.alt_child names the proposed dp.b_alt as its parent, so it is outside the snapshot
+	part := onlyTreePart(t, decompositionPage(t).Systems.Decomposition.Parts)
+	// When the boxes and the list entries are read
+	boxes, listed := boxIDs(part.Drawing.Boxes), listIDs(part.List)
+	// Then fr.alt_child and dp.alt_child, which controls only it, are neither drawn nor listed
+	for _, id := range []string{"fr.alt_child", "dp.alt_child"} {
+		if slices.Contains(boxes, id) || slices.Contains(listed, id) {
+			t.Errorf("%s is shown, want it left out", id)
+		}
+	}
+	// Then the inactive dp.b_alt itself is still shown
+	if !slices.Contains(boxes, "dp.b_alt") || !slices.Contains(listed, "dp.b_alt") {
+		t.Error("dp.b_alt is left out, want it shown as inactive")
+	}
+}
+
+func TestDecompositionDrawsNoClayInfluenceLine(t *testing.T) {
+	// Given the proposed and rejected alternatives of fr.report in the systems fixture
+	html := renderedPage(t, treeFixture(t))
+	// When the D5 section is read
+	d5 := sectionHTML(t, html, "se-d5", "se-d7")
+	// Then no line uses the clay influence style, which marks only cross effects
+	if strings.Contains(d5, "edge influence") {
+		t.Error("D5 draws a line in the influence style")
+	}
+}
+
+func TestTreeDrawingsTitleEachBoxAndLineWithItsLabel(t *testing.T) {
+	// Given the systems fixture
+	html := renderedPage(t, treeFixture(t))
+	// When the D5 section is read
+	d5 := sectionHTML(t, html, "se-d5", "se-d7")
+	// Then the box of a DP and the line from its FR name their label kind
+	for _, want := range []string{
+		"<title>dp.intake_form: " + labelSource + "</title>",
+		"<title>fr.intake to dp.intake_form: " + labelSource + "</title>",
+	} {
+		if !strings.Contains(d5, want) {
+			t.Errorf("D5 has no %s", want)
+		}
+	}
+}
+
 func TestDecompositionListMatchesDrawingOrder(t *testing.T) {
 	// Given the nested list and the drawn boxes of D5
 	page := treeFixture(t)
@@ -230,14 +391,17 @@ func TestEachContainsRefHasOneCompositionLine(t *testing.T) {
 }
 
 func TestModuleStructureDrawsNoLineBetweenMatchingInputsAndOutputs(t *testing.T) {
-	// Given intake outputs "A call record." and address takes the same text as input
+	// Given intake outputs "A call record." that address takes as input, and address outputs
+	// "A checked address." that routing takes as input
 	page := treeFixture(t)
 	part := onlyTreePart(t, page.Systems.ModuleStructure.Parts)
 	// When every line of D9 is read
 	for _, edge := range part.Drawing.Edges {
-		// Then no line joins two modules that are not a composition
-		if edge.From != "module.dispatch_core" {
-			t.Errorf("line from %s to %s, want only composition lines from dispatch_core", edge.From, edge.To)
+		// Then no line joins two modules whose input and output strings match
+		pair := []string{edge.From, edge.To}
+		slices.Sort(pair)
+		if slices.Equal(pair, []string{"module.address", "module.intake"}) || slices.Equal(pair, []string{"module.address", "module.routing"}) {
+			t.Errorf("line from %s to %s, want no line from matching strings", edge.From, edge.To)
 		}
 	}
 }
@@ -247,11 +411,15 @@ func TestModuleWithoutInvariantsShowsGap(t *testing.T) {
 	page := treeFixture(t)
 	part := onlyTreePart(t, page.Systems.ModuleStructure.Parts)
 	for _, id := range []string{"module.address", "module.reports"} {
-		// When the Invariants compartment is read from the nested list
+		// When the Invariants compartment is read from the box and from the nested list
+		got := compartmentLine(boxByID(t, part.Drawing.Boxes, id), "Invariants")
 		item, ok := findItem(part.List, id)
 		detail := detailNamed(item.Details, "Invariants")
-		// Then it has no values, so the page shows Not in source
-		if !ok || detail == nil || len(detail.Values) != 0 {
+		// Then the box shows the gap label, and the list entry has no values, so it shows the gap tag
+		if got != labelGap {
+			t.Errorf("%s invariants compartment shows %q, want %q", id, got, labelGap)
+		}
+		if !ok || detail == nil || !detail.Empty() {
 			t.Errorf("%s invariants = %+v, want an empty compartment", id, detail)
 		}
 	}
@@ -281,9 +449,12 @@ func TestCriterionWithoutMetricIsNotMeasurable(t *testing.T) {
 	// When its box and list entry are read
 	box := boxByID(t, part.Drawing.Boxes, "fr.intake.criterion.usable")
 	item, ok := findItem(part.List, "fr.intake.criterion.usable")
-	// Then the box is dashed and the entry says Not measurable
+	// Then the box is dashed and carries the tag, and the entry says Not measurable
 	if !box.Dashed || !ok || item.Note != "Not measurable" {
 		t.Errorf("box dashed=%v, entry = %+v, want dashed box with note Not measurable", box.Dashed, item)
+	}
+	if !slices.ContainsFunc(box.Lines, func(line NodeLine) bool { return strings.HasPrefix(line.Text, "Not measurable") }) {
+		t.Errorf("box lines = %+v, want the Not measurable tag", box.Lines)
 	}
 }
 
@@ -304,15 +475,29 @@ func TestMeasurePredicateMatchesProductTab(t *testing.T) {
 	}
 }
 
-func TestMeasurePredicateShowsNumberAndUnit(t *testing.T) {
-	// Given the fixture criterion fr.route.criterion.eta, metric "p95 arrival time", op "<=", value 15, unit "minutes"
-	page := treeFixture(t)
-	part := onlyTreePart(t, page.Systems.Measures.Parts)
-	// When its predicate is read
-	item, ok := findItem(part.List, "fr.route.criterion.eta")
-	// Then it reads metric, operator, value, and unit in that order
-	if want := "p95 arrival time <= 15 minutes"; !ok || item.Text != want {
-		t.Errorf("predicate = %q, want %q", item.Text, want)
+func TestMeasurePredicateStatesEachValueKind(t *testing.T) {
+	metric, unit := "p95 latency", "ms"
+	cases := []struct {
+		kind  string
+		op    model.CriterionOp
+		value model.CriterionValue
+		want  string
+	}{
+		{"number", "<=", model.CriterionValue{Kind: model.ValueNumber, Scalar: model.Scalar{Kind: model.ValueNumber, Number: big.NewFloat(200)}}, "p95 latency <= 200 ms"},
+		{"string", "=", model.CriterionValue{Kind: model.ValueString, Scalar: model.Scalar{Kind: model.ValueString, Text: "gold"}}, "p95 latency = gold ms"},
+		{"bool", "=", model.CriterionValue{Kind: model.ValueBool, Scalar: model.Scalar{Kind: model.ValueBool, Flag: true}}, "p95 latency = true ms"},
+		{"list", "in", model.CriterionValue{Kind: model.ValueList, List: []model.Scalar{{Kind: model.ValueString, Text: "a"}, {Kind: model.ValueString, Text: "b"}}}, "p95 latency in a, b ms"},
+		{"interval", "in", model.CriterionValue{Kind: model.ValueInterval, Interval: model.Interval{Min: big.NewFloat(100), Max: big.NewFloat(200)}}, "p95 latency in 100 – 200 ms"},
+	}
+	for _, tc := range cases {
+		// Given a criterion with a metric, an operator, a unit, and a value of one kind
+		criterion := model.Criterion{Metric: &metric, Op: &tc.op, Value: &tc.value, Unit: &unit}
+		// When its predicate is stated
+		got := criterionPredicate(&criterion)
+		// Then it reads metric, operator, the value as criterionValue writes it, and unit
+		if got != tc.want || !strings.Contains(got, criterionValue(tc.value)) {
+			t.Errorf("%s predicate = %q, want %q", tc.kind, got, tc.want)
+		}
 	}
 }
 
@@ -336,32 +521,83 @@ func TestTreeBoxesDoNotOverlap(t *testing.T) {
 	}
 }
 
-func TestSplitByBranchKeepsEveryItemOnce(t *testing.T) {
-	// Given three roots of 50 nodes each, two in branch "a" and one in branch "b", which is over the size guard
-	// When the roots are split
-	got := splitByBranch([]int{50, 50, 50}, []string{"a", "a", "b"})
-	// Then the parts are the first two roots and then the third, in order of first use
-	if want := [][]int{{0, 1}, {2}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("parts = %v, want %v", got, want)
+// branchedIDs makes n IDs that alternate between the branches fr.a and fr.b.
+func branchedIDs(n int) ([]model.ID, func(model.ID) string) {
+	ids := make([]model.ID, n)
+	branches := make(map[model.ID]string, n)
+	for i := range ids {
+		ids[i] = model.ID(fmt.Sprintf("node.%d", i))
+		branches[ids[i]] = []string{"fr.a", "fr.b"}[i%2]
 	}
-	// Given two small roots in different branches
-	// When the roots are split
-	small := splitByBranch([]int{10, 10}, []string{"a", "b"})
-	// Then they stay in one part
-	if want := [][]int{{0, 1}}; !reflect.DeepEqual(small, want) {
-		t.Errorf("small parts = %v, want %v", small, want)
+	return ids, func(id model.ID) string { return branches[id] }
+}
+
+// listedIDs builds a part whose list holds the given IDs, so that a test can see each group.
+func listedIDs(ids []model.ID) TreePart {
+	var part TreePart
+	for _, id := range ids {
+		part.List = append(part.List, TreeItem{ID: string(id)})
+	}
+	return part
+}
+
+func TestTreePartsSplitOverLimitByBranchKeepingEveryID(t *testing.T) {
+	// Given one ID more than the size guard allows, in two interleaved branches
+	ids, branch := branchedIDs(maxDiagramNodes + 1)
+	// When the tree parts are built
+	parts := treeParts("se-dx", "Tree", ids, branch, listedIDs)
+	// Then there is one part for each branch, titled with its branch, and every ID is in exactly one part
+	if len(parts) != 2 || parts[0].Title != "Tree, under fr.a" || parts[1].Title != "Tree, under fr.b" {
+		t.Fatalf("parts = %d, titles %q, want 2 titled by branch", len(parts), []string{parts[0].Title, parts[len(parts)-1].Title})
+	}
+	got := append(listIDs(parts[0].List), listIDs(parts[1].List)...)
+	want := make([]string, len(ids))
+	for i, id := range ids {
+		want[i] = string(id)
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("parts hold %d IDs, want each of the %d IDs once", len(got), len(want))
+	}
+}
+
+func TestTreePartsKeepDiagramAtLimitWhole(t *testing.T) {
+	// Given exactly as many IDs as the size guard allows, in two branches
+	ids, branch := branchedIDs(maxDiagramNodes)
+	// When the tree parts are built
+	parts := treeParts("se-dx", "Tree", ids, branch, listedIDs)
+	// Then they stay in one part with the diagram title
+	if len(parts) != 1 || parts[0].Title != "Tree" || len(parts[0].List) != len(ids) {
+		t.Errorf("parts = %+v, want one part titled Tree with every ID", parts)
+	}
+}
+
+func TestSplitTreeDiagramPutsEachPartInItsOwnDetails(t *testing.T) {
+	// Given a D5 view split into two parts
+	view := DecompositionView{Parts: []TreePart{
+		{Anchor: "se-d5-part-1", Title: "Tree, under fr.a"},
+		{Anchor: "se-d5-part-2", Title: "Tree, under fr.b"},
+	}}
+	var out bytes.Buffer
+	// When the D5 template renders
+	if err := pageTemplate.ExecuteTemplate(&out, "se-d5", view); err != nil {
+		t.Fatal(err)
+	}
+	// Then each part sits in its own details block, summarized by its title
+	html := out.String()
+	for _, title := range []string{"Tree, under fr.a", "Tree, under fr.b"} {
+		if !strings.Contains(html, `<details class="group part"><summary>`+title+`</summary>`) {
+			t.Errorf("no details block for %q", title)
+		}
 	}
 }
 
 func TestTreeSectionsRenderWithLegendLines(t *testing.T) {
 	// Given the systems fixture
 	page := treeFixture(t)
-	var out bytes.Buffer
 	// When the page renders
-	if err := Render(&out, page); err != nil {
-		t.Fatal(err)
-	}
-	html := out.String()
+	html := renderedPage(t, page)
 	// Then each tree section has its anchor and the page has a legend line for each
 	for _, anchor := range []string{"se-d5", "se-d9", "se-d13"} {
 		if !strings.Contains(html, `id="`+anchor+`"`) {
@@ -379,14 +615,10 @@ func TestEmptyModuleStructureRendersOneGapCard(t *testing.T) {
 	if page.Systems.ModuleStructure.HasData() {
 		t.Fatal("minimal example reports module data")
 	}
-	var out bytes.Buffer
 	// When the page renders
-	if err := Render(&out, page); err != nil {
-		t.Fatal(err)
-	}
+	html := renderedPage(t, page)
 	// Then D9 shows exactly one gap card that names the missing module block
-	html := out.String()
-	d9 := html[strings.Index(html, `id="se-d9"`):strings.Index(html, `id="se-d10"`)]
+	d9 := sectionHTML(t, html, "se-d9", "se-d10")
 	if n := strings.Count(d9, "The model declares no module."); n != 1 {
 		t.Errorf("gap cards = %d, want 1", n)
 	}

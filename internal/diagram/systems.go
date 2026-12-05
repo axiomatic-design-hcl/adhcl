@@ -2,6 +2,7 @@ package diagram
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/axiomatic-design-hcl/adhcl/internal/assessment"
 	"github.com/axiomatic-design-hcl/adhcl/internal/model"
@@ -31,8 +32,8 @@ type Systems struct {
 // SystemsCard is one entry of the index on the systems tab.
 type SystemsCard struct {
 	DiagramInfo
-	HasData bool
-	Home    string // title of the tab that holds the diagram
+	HasData   bool
+	HomeTitle string // title of the tab that holds the diagram, when it is not the systems tab
 }
 
 // diagramData is implemented by every diagram view. A view without data still renders
@@ -66,14 +67,21 @@ func (b *builder) systems(page Page) Systems {
 		"D10": s.N2, "D11": s.Propagation, "D12": s.Trades, "D13": s.Measures, "D14": s.JunctionDiagram,
 	}
 	for _, info := range diagramInfos {
-		s.Cards = append(s.Cards, SystemsCard{DiagramInfo: info, HasData: views[info.Number].HasData(), Home: diagramHome[info.Number]})
+		s.Cards = append(s.Cards, SystemsCard{DiagramInfo: info, HasData: views[info.Number].HasData(), HomeTitle: tabTitle(info.Home)})
 	}
 	s.Symbols = usedSymbols(s.DSM, s.MDM, s.VCRM, s.Allocation, s.N2, s.Propagation)
 	return s
 }
 
-// diagramHome names the tab of each diagram that extends a view on another tab.
-var diagramHome = map[string]string{"D1": "Architecture view", "D6": "Trace and impact", "D11": "Trace and impact", "D14": "Engineering view"}
+// tabTitle returns the title of a tab, or "" for an empty or unknown ID.
+func tabTitle(id string) string {
+	for _, tab := range tabDefinitions {
+		if tab.ID == id {
+			return tab.Title
+		}
+	}
+	return ""
+}
 
 // dataCount is the "Has" text of the systems tab.
 func (s Systems) dataCount() string {
@@ -133,24 +141,24 @@ type SymbolMeaning struct{ Symbol, Meaning string }
 
 // symbolMeanings lists the symbols that the systems diagrams add, in legend order.
 var symbolMeanings = []SymbolMeaning{
-	{"V", "verifies"}, {"R", "realizes or reads"}, {"O", "owns"}, {"D", "depends on"}, {"C", "contains"}, {"A", "affected"},
+	{symbolVerifies, "verifies"}, {symbolRealizes, "realizes or reads"}, {symbolOwns, "owns"},
+	{symbolDepends, "depends on"}, {symbolContains, "contains"}, {symbolAffected, "affected"},
 }
 
 // gridSource is implemented by a diagram view that draws GridMatrix tables.
 type gridSource interface{ Grids() []GridMatrix }
 
-// usedSymbols returns the legend entries of the symbols that some grid uses.
-func usedSymbols(views ...diagramData) []SymbolMeaning {
+// usedSymbols returns the legend entries of the symbols that some grid uses. A cell can
+// hold several symbols separated by spaces, for example "O R".
+func usedSymbols(sources ...gridSource) []SymbolMeaning {
 	used := map[string]bool{}
-	for _, view := range views {
-		source, ok := view.(gridSource)
-		if !ok {
-			continue
-		}
+	for _, source := range sources {
 		for _, grid := range source.Grids() {
 			for _, row := range grid.Rows {
 				for _, cell := range row.Cells {
-					used[cell.Symbol] = true
+					for _, symbol := range strings.Fields(cell.Symbol) {
+						used[symbol] = true
+					}
 				}
 			}
 		}

@@ -284,12 +284,8 @@ func (b *builder) criterionRows(l *Lists) {
 	for _, fr := range b.core.FRs {
 		for _, criterion := range fr.Criteria {
 			row := CriterionRow{Ref: b.ref(criterion.ID), FR: b.ref(fr.ID), Statement: text(criterion.Statement), Label: originLabel(criterion.Origin), Location: location(criterion.Range)}
-			if criterion.Metric != nil && criterion.Op != nil && criterion.Value != nil {
-				parts := []string{*criterion.Metric, string(*criterion.Op), criterionValue(*criterion.Value)}
-				if criterion.Unit != nil {
-					parts = append(parts, *criterion.Unit)
-				}
-				row.Measure = strings.Join(parts, " ")
+			if measure := criterionPredicate(&criterion); measure != "" {
+				row.Measure = measure
 				l.Measurable++
 			}
 			if criterion.Under != nil {

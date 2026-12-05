@@ -126,6 +126,19 @@ func (b *builder) cards() Cards {
 	return c
 }
 
+// criterionPredicate states a measurable criterion as metric, operator, value, and unit. It is
+// empty when the criterion has no metric, operator, or value.
+func criterionPredicate(c *model.Criterion) string {
+	if c.Metric == nil || c.Op == nil || c.Value == nil {
+		return ""
+	}
+	parts := []string{*c.Metric, string(*c.Op), criterionValue(*c.Value)}
+	if c.Unit != nil {
+		parts = append(parts, *c.Unit)
+	}
+	return strings.Join(parts, " ")
+}
+
 func criterionValue(v model.CriterionValue) string {
 	switch v.Kind {
 	case model.ValueNumber, model.ValueString, model.ValueBool:

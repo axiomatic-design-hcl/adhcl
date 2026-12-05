@@ -30,6 +30,9 @@ type Reason struct {
 	Symbol, Text, Locator, Label, Location string
 }
 
+// masterScopeID is the ID of the assessed scope that holds every leaf FR and leaf DP.
+const masterScopeID model.ID = "master"
+
 func matrixAnchor(scope model.ID) string { return "matrix." + string(scope) }
 
 // orderedScopes returns the assessed scopes in hierarchy order, with the master last.
@@ -64,7 +67,7 @@ func (b *builder) orderedScopes() []*assessment.ScopeResult {
 		if seen[scope.Matrix.Scope] {
 			continue
 		}
-		if scope.Matrix.Scope == "master" {
+		if scope.Matrix.Scope == masterScopeID {
 			master = scope
 			continue
 		}
@@ -87,35 +90,68 @@ func (b *builder) matrices() []Matrix {
 
 func (b *builder) matrix(scope *assessment.ScopeResult) Matrix {
 	id := scope.Matrix.Scope
-	matrix := Matrix{Anchor: matrixAnchor(id), Scope: string(id), ScopeRef: b.ref(id), Classification: string(scope.Classification), Meaning: classificationMeaning[scope.Classification], Master: id == "master", Label: b.matrixLabel(id)}
+	matrix := Matrix{
+		Anchor:         matrixAnchor(id),
+		Scope:          string(id),
+		ScopeRef:       b.ref(id),
+		Classification: string(scope.Classification),
+		Meaning:        classificationMeaning[scope.Classification],
+		Master:         id == masterScopeID,
+		Label:          b.matrixLabel(id),
+		Couplings:      b.scopeCouplings(id),
+	}
 	if scope.Classification == assessment.Decoupled {
 		matrix.Order = b.refs(scope.Order)
 	}
+	grid, reasons := b.scopeGrid(scope)
+	matrix.Grid = guardGrid(grid)
+	matrix.Reasons = reasons
+	matrix.Unknown, matrix.Total = countUnknown(grid)
+	return matrix
+}
+
+// scopeGrid lays out the FR × DP cells of a scope in design order, with the authored
+// reasons behind them.
+func (b *builder) scopeGrid(scope *assessment.ScopeResult) (GridMatrix, []Reason) {
 	frs, dps := designOrder(scope)
-	grid := GridMatrix{Caption: "Matrix for " + string(id), Corner: `FR \ DP`}
+	grid := GridMatrix{Caption: "Matrix for " + string(scope.Matrix.Scope), Corner: `FR \ DP`}
 	for _, dp := range dps {
 		grid.Columns = append(grid.Columns, GridHeader{Ref: b.ref(dp), Branch: b.topBranch(dp)})
 	}
+	var reasons []Reason
 	for _, fr := range frs {
 		row := GridRow{GridHeader: GridHeader{Ref: b.ref(fr), Branch: b.topBranch(fr)}}
 		for _, dp := range dps {
-			cell, reasons := b.matrixCell(scope, fr, dp)
-			if cell.Class == cellUnknown {
-				matrix.Unknown++
-			}
-			matrix.Total++
-			matrix.Reasons = append(matrix.Reasons, reasons...)
+			cell, cellReasons := b.matrixCell(scope, fr, dp)
+			reasons = append(reasons, cellReasons...)
 			row.Cells = append(row.Cells, cell)
 		}
 		grid.Rows = append(grid.Rows, row)
 	}
-	matrix.Grid = guardGrid(grid)
-	for _, coupling := range b.core.Couplings {
-		if coupling.Scope.Target == id {
-			matrix.Couplings = append(matrix.Couplings, b.ref(coupling.ID))
+	return grid, reasons
+}
+
+// countUnknown returns the number of unknown cells and the number of all cells.
+func countUnknown(grid GridMatrix) (unknown, total int) {
+	for _, row := range grid.Rows {
+		for _, cell := range row.Cells {
+			if cell.Class == cellUnknown {
+				unknown++
+			}
+			total++
 		}
 	}
-	return matrix
+	return unknown, total
+}
+
+func (b *builder) scopeCouplings(scope model.ID) []Ref {
+	var couplings []Ref
+	for _, coupling := range b.core.Couplings {
+		if coupling.Scope.Target == scope {
+			couplings = append(couplings, b.ref(coupling.ID))
+		}
+	}
+	return couplings
 }
 
 // Matrix symbols.
@@ -128,29 +164,39 @@ const (
 // matrixCell gives the symbol, the class, and the reasons of one assessed cell.
 func (b *builder) matrixCell(scope *assessment.ScopeResult, fr, dp model.ID) (GridCell, []Reason) {
 	assessed := scope.Matrix.Cell(fr, dp)
-	cell := GridCell{Symbol: symbolUnknown, Class: cellUnknown, Label: labelGap, Explanation: "Unknown: no declared effect"}
-	switch assessed.Effect {
-	case assessment.EffectMaterial:
-		cell.Symbol, cell.Class, cell.Label, cell.Explanation = symbolMaterial, cellCross, labelSource, ""
-		if scope.Pairing[fr] == dp {
-			cell.Class = cellMark
-		}
-	case assessment.EffectNone:
-		cell.Symbol, cell.Class, cell.Label, cell.Explanation = symbolNone, cellZero, labelSource, ""
-	}
+	cell := effectCell(assessed.Effect, scope.Pairing[fr] == dp)
 	reasons := b.cellReasons(fr, dp, cell.Symbol, assessed)
 	if len(reasons) > 0 {
-		explanations := make([]string, 0, len(reasons))
-		for _, reason := range reasons {
-			explanations = append(explanations, fmt.Sprintf("%s (%s)", reason.Text, reason.Location))
-		}
-		cell.Explanation, cell.Label = strings.Join(explanations, "; "), reasons[0].Label
+		cell.Explanation, cell.Label = joinReasons(reasons), reasons[0].Label
 	}
 	if assessed.Conflict {
 		cell.Symbol += " (conflict)"
-		cell.Explanation += " Conflict."
+		cell.Explanation = strings.TrimSpace(cell.Explanation + " Conflict.")
 	}
 	return cell, reasons
+}
+
+// effectCell shows one assessed effect. A material effect of the paired DP is the
+// diagonal mark; any other material effect is a cross effect.
+func effectCell(effect assessment.Effect, paired bool) GridCell {
+	switch effect {
+	case assessment.EffectMaterial:
+		if paired {
+			return GridCell{Symbol: symbolMaterial, Class: cellMark, Label: labelSource}
+		}
+		return GridCell{Symbol: symbolMaterial, Class: cellCross, Label: labelSource}
+	case assessment.EffectNone:
+		return GridCell{Symbol: symbolNone, Class: cellZero, Label: labelSource}
+	}
+	return GridCell{Symbol: symbolUnknown, Class: cellUnknown, Label: labelGap, Explanation: "Unknown: no declared effect"}
+}
+
+func joinReasons(reasons []Reason) string {
+	explanations := make([]string, 0, len(reasons))
+	for _, reason := range reasons {
+		explanations = append(explanations, fmt.Sprintf("%s (%s)", reason.Text, reason.Location))
+	}
+	return strings.Join(explanations, "; ")
 }
 
 // designOrder returns the FRs and DPs of a scope in design order when the scope has
@@ -186,7 +232,7 @@ func designOrder(scope *assessment.ScopeResult) ([]model.ID, []model.ID) {
 
 func (b *builder) matrixLabel(id model.ID) string {
 	switch {
-	case id == "master":
+	case id == masterScopeID:
 		return "All leaf FRs and leaf DPs"
 	case id == b.graph.Design:
 		return "Level 1"

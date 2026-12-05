@@ -69,12 +69,16 @@ type LoopView struct {
 }
 
 // JunctionRow derives the module junction of one sibling set from its classification.
+// Cause is the anchor of the matrix that leaves an unresolved junction open.
 type JunctionRow struct {
 	Scope                             Ref
 	ScopeID, Classification, Junction string
-	Meaning, Bound                    string
+	Meaning, Bound, Cause             string
 	Order, Couplings                  []Ref
 }
+
+// junctionUnresolved is the junction of a sibling set that the tool cannot classify.
+const junctionUnresolved = "?"
 
 func (b *builder) decisions() []DecisionView {
 	var views []DecisionView
@@ -186,16 +190,20 @@ func (b *builder) flows() []FlowView {
 	return views
 }
 
-// junctions gives each classified sibling set its junction. The master scope and
-// unresolved scopes have none.
+// junctions gives each sibling set its junction. A set that the tool cannot classify
+// gets "?" and links to its matrix, so the page never guesses S, C, or F. The master
+// scope has no junction.
 func (b *builder) junctions() []JunctionRow {
 	var rows []JunctionRow
 	for _, scope := range b.orderedScopes() {
-		junction := assessment.Junction(scope.Classification)
-		if scope.Matrix.Scope == "master" || junction == "" {
+		if scope.Matrix.Scope == "master" {
 			continue
 		}
+		junction := assessment.Junction(scope.Classification)
 		row := JunctionRow{Scope: b.ref(scope.Matrix.Scope), ScopeID: string(scope.Matrix.Scope), Classification: string(scope.Classification), Junction: junction, Meaning: junctionMeaning[junction]}
+		if junction == "" {
+			row.Junction, row.Meaning, row.Cause = junctionUnresolved, classificationMeaning[scope.Classification], matrixAnchor(scope.Matrix.Scope)
+		}
 		if junction == "C" {
 			row.Order = b.refs(scope.Order)
 		}

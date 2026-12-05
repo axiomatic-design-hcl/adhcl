@@ -76,35 +76,51 @@ func (c GridCell) Title() string {
 }
 
 // guardGrid returns the matrix as one part, or splits it by branch when it is larger
-// than the size guard. Rows split first. Columns split too when they also exceed it.
+// than the size guard. Only an axis that exceeds the guard is split.
 func guardGrid(grid GridMatrix) []GridMatrix {
-	rowsFit, columnsFit := len(grid.Rows) <= maxGridRows, len(grid.Columns) <= maxGridColumns
-	if rowsFit && columnsFit {
+	if len(grid.Rows) <= maxGridRows && len(grid.Columns) <= maxGridColumns {
 		return []GridMatrix{grid}
-	}
-	columnGroups := [][]int{indexes(len(grid.Columns))}
-	if !columnsFit {
-		columnGroups = groupByBranch(grid.Columns)
 	}
 	rowHeaders := make([]GridHeader, len(grid.Rows))
 	for i, row := range grid.Rows {
 		rowHeaders[i] = row.GridHeader
 	}
+	rows := splitAxis(rowHeaders, maxGridRows, "rows")
+	columns := splitAxis(grid.Columns, maxGridColumns, "columns")
 	var parts []GridMatrix
-	for _, rows := range groupByBranch(rowHeaders) {
-		for _, columns := range columnGroups {
-			parts = append(parts, gridPart(grid, rows, columns, !columnsFit))
+	for _, rowPart := range rows {
+		for _, columnPart := range columns {
+			part := gridPart(grid, rowPart.positions, columnPart.positions)
+			part.Title = joinTitles(rowPart.title, columnPart.title)
+			parts = append(parts, part)
 		}
 	}
 	return parts
 }
 
-func gridPart(grid GridMatrix, rows, columns []int, columnsSplit bool) GridMatrix {
-	first := grid.Rows[rows[0]]
-	part := GridMatrix{Caption: grid.Caption, Corner: grid.Corner, Title: "Rows under " + branchName(first.Branch)}
-	if columnsSplit {
-		part.Title += ", columns under " + branchName(grid.Columns[columns[0]].Branch)
+// axisPart is one group of header positions on one axis of a split matrix.
+type axisPart struct {
+	positions []int
+	title     string // empty when the axis is not split
+}
+
+// splitAxis groups the headers by branch when there are more than limit of them, and
+// keeps them as one group otherwise.
+func splitAxis(headers []GridHeader, limit int, noun string) []axisPart {
+	if len(headers) <= limit {
+		return []axisPart{{positions: indexes(len(headers))}}
 	}
+	groups := groupByBranch(headers)
+	parts := make([]axisPart, len(groups))
+	for i, positions := range groups {
+		parts[i] = axisPart{positions: positions, title: noun + " under " + branchName(headers[positions[0]].Branch)}
+	}
+	return parts
+}
+
+// gridPart copies the given rows and columns of the matrix.
+func gridPart(grid GridMatrix, rows, columns []int) GridMatrix {
+	part := GridMatrix{Caption: grid.Caption, Corner: grid.Corner}
 	for _, c := range columns {
 		part.Columns = append(part.Columns, grid.Columns[c])
 	}
@@ -116,6 +132,12 @@ func gridPart(grid GridMatrix, rows, columns []int, columnsSplit bool) GridMatri
 		part.Rows = append(part.Rows, row)
 	}
 	return part
+}
+
+// joinTitles joins the non-empty axis titles into one sentence-case part title.
+func joinTitles(titles ...string) string {
+	title := strings.Join(slices.DeleteFunc(titles, func(s string) bool { return s == "" }), ", ")
+	return strings.ToUpper(title[:1]) + title[1:]
 }
 
 // groupByBranch returns the header positions of each branch, in order of first use.

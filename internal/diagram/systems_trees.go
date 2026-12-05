@@ -1,17 +1,18 @@
 package diagram
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/axiomatic-design-hcl/adhcl/internal/model"
 )
 
-// Status words, line classes, and spacing of the tree drawings.
+// Status words and spacing of the tree drawings.
 const (
 	treeInactive      = "Inactive"
 	treeNotMeasurable = "Not measurable"
-	treeInfluence     = "influence"
 	treeBadgeLift     = 6
 	compartmentStep   = 14
 	compartmentGap    = 8
@@ -48,22 +49,58 @@ type MeasuresView struct {
 // HasData reports whether D13 has anything to draw.
 func (v MeasuresView) HasData() bool { return len(v.Parts) > 0 }
 
+// treeGroup is the IDs of one part of a tree diagram, and the top-level branch that holds them.
+type treeGroup struct {
+	branch string
+	ids    []model.ID
+}
+
+// groupsByBranch applies the size guard. A diagram of up to maxDiagramNodes IDs stays in one
+// group. A larger one gets one group for each top-level branch, in order of first use. IDs keep
+// their order, and each ID is in exactly one group.
+func groupsByBranch(ids []model.ID, branch func(model.ID) string) []treeGroup {
+	if len(ids) == 0 {
+		return nil
+	}
+	if len(ids) <= maxDiagramNodes {
+		return []treeGroup{{ids: ids}}
+	}
+	var groups []treeGroup
+	position := make(map[string]int)
+	for _, id := range ids {
+		key := branch(id)
+		i, seen := position[key]
+		if !seen {
+			i = len(groups)
+			position[key] = i
+			groups = append(groups, treeGroup{branch: key})
+		}
+		groups[i].ids = append(groups[i].ids, id)
+	}
+	return groups
+}
+
 // treeParts splits the IDs of a tree diagram by top-level branch and builds one part per group.
 // Each part gets an anchor from the diagram anchor and its position, so that titles stay unique.
-func treeParts[B comparable](anchor, title string, ids []model.ID, branch func(model.ID) B, build func([]model.ID) TreePart) []TreePart {
-	var parts []TreePart
-	for i, group := range partsByBranch(ids, branch) {
-		part := build(group)
+// A split part names its branch in its title.
+func treeParts(anchor, title string, ids []model.ID, branch func(model.ID) string, build func([]model.ID) TreePart) []TreePart {
+	groups := groupsByBranch(ids, branch)
+	parts := make([]TreePart, 0, len(groups))
+	for i, group := range groups {
+		part := build(group.ids)
 		part.Anchor = anchor + "-part-" + strconv.Itoa(i+1)
 		part.Title = title
+		if len(groups) > 1 {
+			part.Title += ", under " + branchName(group.branch)
+		}
 		parts = append(parts, part)
 	}
 	return parts
 }
 
-// treeBoxes draws each entry of a flattened list at its placement. left gives the left
-// edge of a box from its ID and depth.
-func treeBoxes(items []TreeItem, placed map[model.ID]treeBox, left func(model.ID, int) int) []TreeBox {
+// treeBoxes draws each entry of a flattened list at its placement. left gives the left edge of a
+// box from its ID and depth, and lines gives the text of the box.
+func treeBoxes(items []TreeItem, placed map[model.ID]treeBox, left func(model.ID, int) int, lines func(TreeItem) []NodeLine) []TreeBox {
 	boxes := make([]TreeBox, 0, len(items))
 	for _, item := range items {
 		id := model.ID(item.ID)
@@ -71,11 +108,17 @@ func treeBoxes(items []TreeItem, placed map[model.ID]treeBox, left func(model.ID
 		boxes = append(boxes, TreeBox{
 			ID: item.ID, Number: item.Number, Label: item.Label,
 			X: left(id, at.Depth), Y: at.Y, Width: nodeWidth, Height: at.Height,
-			Lines: boxLines(numbered(item), item.Box), Dashed: item.Note != "",
+			Lines: lines(item), Dashed: item.Note != "",
 		})
 	}
 	return boxes
 }
+
+// depthColumn places a box in the column of its depth, in a tree that grows to the right.
+func depthColumn(_ model.ID, depth int) int { return treeX(depth) }
+
+// itemLines is the text of a box: its numbered ID, then its box text.
+func itemLines(item TreeItem) []NodeLine { return boxLines(numbered(item), item.Box) }
 
 // numbered is the ID line of a box, after the hierarchy number when the item has one.
 func numbered(item TreeItem) string {
@@ -117,61 +160,70 @@ func flattenItems(items []TreeItem) []TreeItem {
 func rightMid(box TreeBox) (int, int) { return box.X + box.Width, box.Y + box.Height/2 }
 func leftMid(box TreeBox) (int, int)  { return box.X, box.Y + box.Height/2 }
 
-// decompositionLinks are the parent and control links that the FR tree and the DP tree share.
+// decompositionLinks are the links between the FRs and DPs that D5 shows.
 type decompositionLinks struct {
-	controlled  map[model.ID][]model.ID // DP -> the FRs it controls
-	childFRs    map[model.ID][]model.ID // FR -> the FRs whose parent DP controls it
-	controllers map[model.ID][]model.ID // FR -> the DPs that control it
-	dpFRs       map[model.ID][]model.ID // DP -> the child FRs of the FRs it controls
-	dpChildren  map[model.ID][]model.ID // active DP -> the DPs that control its child FRs
+	controls    map[model.ID][]model.ID // DP -> the shown FRs it controls
+	controllers map[model.ID][]model.ID // FR -> the shown DPs that control it
+	childFRs    map[model.ID][]model.ID // active DP -> the FRs whose parent field names it
+	frChildren  map[model.ID][]model.ID // FR -> the child FRs below it in the FR column
+	dpChildren  map[model.ID][]model.ID // DP -> the DPs below it in the DP column
 }
 
-// linksOf reads the links once for the whole diagram.
-func (b *builder) linksOf() decompositionLinks {
-	links := decompositionLinks{
-		controlled:  make(map[model.ID][]model.ID),
-		childFRs:    make(map[model.ID][]model.ID),
-		controllers: make(map[model.ID][]model.ID),
-		dpFRs:       make(map[model.ID][]model.ID),
-		dpChildren:  make(map[model.ID][]model.ID),
-	}
+// decompositionRecords lists the FRs of the snapshot and the DPs that control one of them, each in
+// authored order. The child FRs of an inactive DP are outside the snapshot, so D5 leaves them out.
+func (b *builder) decompositionRecords() (frs, dps []model.ID) {
 	for i := range b.core.FRs {
-		fr := b.core.FRs[i].ID
-		if parent, ok := b.parentFR[fr]; ok {
-			links.childFRs[parent] = append(links.childFRs[parent], fr)
+		if id := b.core.FRs[i].ID; b.isActiveFR(id) {
+			frs = append(frs, id)
 		}
 	}
+	shown := treeSet(frs)
 	for i := range b.core.DPs {
 		dp := &b.core.DPs[i]
-		links.controlled[dp.ID] = b.controlledFRs(dp.Controls)
-		for _, fr := range links.controlled[dp.ID] {
-			links.controllers[fr] = append(links.controllers[fr], dp.ID)
-			links.dpFRs[dp.ID] = append(links.dpFRs[dp.ID], links.childFRs[fr]...)
+		if slices.ContainsFunc(dp.Controls, func(ref model.Ref) bool { return shown[ref.Target] }) {
+			dps = append(dps, dp.ID)
 		}
 	}
-	for i := range b.core.DPs {
-		if dp := b.core.DPs[i].ID; b.isActiveDP(dp) {
-			links.dpChildren[dp] = links.dpChildrenOf(dp)
-		}
-	}
-	return links
+	return frs, dps
 }
 
-// controlledFRs keeps the targets of a control list that are FRs.
-func (b *builder) controlledFRs(controls []model.Ref) []model.ID {
-	var frs []model.ID
-	for _, ref := range controls {
-		if _, ok := b.frs[ref.Target]; ok {
-			frs = append(frs, ref.Target)
+// linksOf reads the links of the shown FRs and DPs once for the whole diagram. A child FR belongs
+// to the DP that its parent field names, and only an active DP has child FRs.
+func (b *builder) linksOf(frs, dps []model.ID) decompositionLinks {
+	links := decompositionLinks{
+		controls:    make(map[model.ID][]model.ID),
+		controllers: make(map[model.ID][]model.ID),
+		childFRs:    make(map[model.ID][]model.ID),
+		frChildren:  make(map[model.ID][]model.ID),
+		dpChildren:  make(map[model.ID][]model.ID),
+	}
+	for _, fr := range frs {
+		if parent := b.frs[fr].Parent; parent != nil && b.isActiveDP(parent.Target) {
+			links.childFRs[parent.Target] = append(links.childFRs[parent.Target], fr)
+		}
+		if parent, ok := b.parentFR[fr]; ok {
+			links.frChildren[parent] = append(links.frChildren[parent], fr)
 		}
 	}
-	return frs
+	shown := treeSet(frs)
+	for _, dp := range dps {
+		for _, ref := range b.dps[dp].Controls {
+			if shown[ref.Target] {
+				links.controls[dp] = append(links.controls[dp], ref.Target)
+				links.controllers[ref.Target] = append(links.controllers[ref.Target], dp)
+			}
+		}
+	}
+	for _, dp := range dps {
+		links.dpChildren[dp] = links.dpChildrenOf(dp)
+	}
+	return links
 }
 
 // dpChildrenOf lists the DPs that control the child FRs of a DP, without the DP itself.
 func (l decompositionLinks) dpChildrenOf(dp model.ID) []model.ID {
 	var children []model.ID
-	for _, fr := range l.dpFRs[dp] {
+	for _, fr := range l.childFRs[dp] {
 		for _, other := range l.controllers[fr] {
 			if other != dp {
 				children = append(children, other)
@@ -181,22 +233,11 @@ func (l decompositionLinks) dpChildrenOf(dp model.ID) []model.ID {
 	return children
 }
 
-// decompositionIDs lists every FR, then every DP, in authored order.
-func (b *builder) decompositionIDs() []model.ID {
-	ids := make([]model.ID, 0, len(b.core.FRs)+len(b.core.DPs))
-	for i := range b.core.FRs {
-		ids = append(ids, b.core.FRs[i].ID)
-	}
-	for i := range b.core.DPs {
-		ids = append(ids, b.core.DPs[i].ID)
-	}
-	return ids
-}
-
 // decomposition draws the FR tree and the DP tree side by side (D5).
 func (b *builder) decomposition() DecompositionView {
-	links := b.linksOf()
-	parts := treeParts("se-d5", decompositionTitle, b.decompositionIDs(), b.topBranch, func(ids []model.ID) TreePart {
+	frs, dps := b.decompositionRecords()
+	links := b.linksOf(frs, dps)
+	parts := treeParts("se-d5", decompositionTitle, slices.Concat(frs, dps), b.topBranch, func(ids []model.ID) TreePart {
 		return b.decompositionPart(links, ids)
 	})
 	return DecompositionView{Parts: parts}
@@ -205,7 +246,7 @@ func (b *builder) decomposition() DecompositionView {
 // decompositionPart draws one part of D5 and the nested list of the same entries.
 func (b *builder) decompositionPart(links decompositionLinks, ids []model.ID) TreePart {
 	frs, dps := b.splitFRsAndDPs(ids)
-	walk := &decompositionWalk{b: b, links: links, inPart: treeSet(ids), drawn: make(map[model.ID]bool)}
+	walk := &decompositionWalk{b: b, links: links, inPart: treeSet(ids), listed: make(map[model.ID]bool)}
 	list := walk.roots(frs, dps)
 	return TreePart{Drawing: b.decompositionDrawing(links, frs, dps, list), List: list}
 }
@@ -222,58 +263,50 @@ func (b *builder) splitFRsAndDPs(ids []model.ID) (frs, dps []model.ID) {
 	return frs, dps
 }
 
-// decompositionWalk nests one part of D5. An FR lists the DPs that control it, and an
-// active DP lists the child FRs of the FRs it controls. Each entry is listed once.
+// decompositionWalk nests one part of D5. An FR lists the DPs that control it, and a DP lists
+// its child FRs. Each entry is listed once.
 type decompositionWalk struct {
 	b      *builder
 	links  decompositionLinks
 	inPart map[model.ID]bool
-	drawn  map[model.ID]bool
+	listed map[model.ID]bool
 }
 
 // roots lists the FRs that no FR of the part is the parent of, then anything not yet listed.
 func (w *decompositionWalk) roots(frs, dps []model.ID) []TreeItem {
+	var top []model.ID
+	for _, fr := range frs {
+		if !w.inPart[w.b.parentFR[fr]] {
+			top = append(top, fr)
+		}
+	}
+	items := w.items(top, w.frItem)
+	items = append(items, w.items(dps, w.dpItem)...)
+	return append(items, w.items(frs, w.frItem)...)
+}
+
+// items nests each ID of the part that is not yet listed.
+func (w *decompositionWalk) items(ids []model.ID, item func(model.ID) TreeItem) []TreeItem {
 	var items []TreeItem
-	for _, fr := range frs {
-		if !w.inPart[w.b.parentFR[fr]] && !w.drawn[fr] {
-			items = append(items, w.frItem(fr))
-		}
-	}
-	for _, dp := range dps {
-		if !w.drawn[dp] {
-			items = append(items, w.dpItem(dp))
-		}
-	}
-	for _, fr := range frs {
-		if !w.drawn[fr] {
-			items = append(items, w.frItem(fr))
+	for _, id := range ids {
+		if w.inPart[id] && !w.listed[id] {
+			items = append(items, item(id))
 		}
 	}
 	return items
 }
 
 func (w *decompositionWalk) frItem(fr model.ID) TreeItem {
-	w.drawn[fr] = true
+	w.listed[fr] = true
 	item := w.b.frEntry(fr)
-	for _, dp := range w.links.controllers[fr] {
-		if w.inPart[dp] && !w.drawn[dp] {
-			item.Children = append(item.Children, w.dpItem(dp))
-		}
-	}
+	item.Children = w.items(w.links.controllers[fr], w.dpItem)
 	return item
 }
 
 func (w *decompositionWalk) dpItem(dp model.ID) TreeItem {
-	w.drawn[dp] = true
+	w.listed[dp] = true
 	item := w.b.dpEntry(dp)
-	if !w.b.isActiveDP(dp) {
-		return item
-	}
-	for _, fr := range w.links.dpFRs[dp] {
-		if w.inPart[fr] && !w.drawn[fr] {
-			item.Children = append(item.Children, w.frItem(fr))
-		}
-	}
+	item.Children = w.items(w.links.childFRs[dp], w.frItem)
 	return item
 }
 
@@ -303,15 +336,13 @@ func (b *builder) dpEntry(id model.ID) TreeItem {
 // decompositionDrawing puts the FR tree on the left and the DP tree on the right, mirrored, so that each
 // DP sits beside the FRs it controls.
 func (b *builder) decompositionDrawing(links decompositionLinks, frs, dps []model.ID, list []TreeItem) TreeDrawing {
-	frForest := layoutForest(frs, links.childFRs, uniformHeights(len(frs)))
+	frForest := layoutForest(frs, links.frChildren, uniformHeights(len(frs)))
 	dpForest := layoutForest(dps, links.dpChildren, uniformHeights(len(dps)))
 	placed := placementsOf(frs, frForest.Boxes)
-	for id, at := range placementsOf(dps, dpForest.Boxes) {
-		placed[id] = at
-	}
+	maps.Copy(placed, placementsOf(dps, dpForest.Boxes))
 	cols := max(treeColumns(frForest), treeColumns(dpForest))
 	dpBlock := blockWidth(cols) + columnStep
-	boxes := treeBoxes(flattenItems(list), placed, b.decompositionColumn(cols, dpBlock))
+	boxes := treeBoxes(flattenItems(list), placed, b.decompositionColumn(cols, dpBlock), itemLines)
 	edges, badges := b.zigzag(links, dps, boxIndex(boxes))
 	return TreeDrawing{
 		Width:  dpBlock + blockWidth(cols),
@@ -333,27 +364,21 @@ func (b *builder) decompositionColumn(cols, dpBlock int) func(model.ID, int) int
 	}
 }
 
-// zigzag draws, for each DP, a thin line to each FR it controls, and for each active DP a curved
-// arrow to each child FR, with a badge that gives the classification of that child set. An end
-// outside the part has no box, so its line is left out.
+// zigzag draws, for each DP, a thin line to each FR it controls, and a curved arrow to each of its
+// child FRs, with a badge that gives the classification of that child set. An end outside the part
+// has no box, so its line is left out.
 func (b *builder) zigzag(links decompositionLinks, dps []model.ID, boxes map[model.ID]TreeBox) ([]TreeEdge, []TreeBadge) {
 	var edges []TreeEdge
 	var badges []TreeBadge
 	for _, dp := range dps {
-		for _, fr := range presentIDs(links.controlled[dp], boxes) {
+		for _, fr := range presentIDs(links.controls[dp], boxes) {
 			edges = append(edges, b.controlLine(dp, fr, boxes))
 		}
-		if !b.isActiveDP(dp) {
-			continue
-		}
-		children := presentIDs(links.dpFRs[dp], boxes)
+		children := presentIDs(links.childFRs[dp], boxes)
 		for _, child := range children {
 			edges = append(edges, b.childArrow(dp, child, boxes))
 		}
-		if len(children) == 0 {
-			continue
-		}
-		if badge, ok := b.childSetBadge(dp, children[0], boxes); ok {
+		if badge, ok := b.childSetBadge(dp, children, boxes); ok {
 			badges = append(badges, badge)
 		}
 	}
@@ -371,15 +396,11 @@ func presentIDs(ids []model.ID, boxes map[model.ID]TreeBox) []model.ID {
 	return present
 }
 
-// controlLine is the thin line from an FR to a DP that controls it. An inactive DP gets a dashed line.
+// controlLine is the thin line from an FR to a DP that controls it.
 func (b *builder) controlLine(dp, fr model.ID, boxes map[model.ID]TreeBox) TreeEdge {
 	x1, y1 := rightMid(boxes[fr])
 	x2, y2 := leftMid(boxes[dp])
-	edge := TreeEdge{From: string(fr), To: string(dp), Path: elbowPath(x1, y1, x2, y2), Label: originLabel(b.dps[dp].Origin)}
-	if !b.isActiveDP(dp) {
-		edge.Class = treeInfluence
-	}
-	return edge
+	return TreeEdge{From: string(fr), To: string(dp), Path: elbowPath(x1, y1, x2, y2), Label: originLabel(b.dps[dp].Origin)}
 }
 
 // childArrow is the curved arrow from a DP to one child FR. Its tip touches the FR and points left.
@@ -394,13 +415,14 @@ func (b *builder) childArrow(dp, child model.ID, boxes map[model.ID]TreeBox) Tre
 }
 
 // childSetBadge puts the classification of a DP's child set on the midpoint of its first arrow.
-func (b *builder) childSetBadge(dp, child model.ID, boxes map[model.ID]TreeBox) (TreeBadge, bool) {
+// A DP without drawn children, or without an assessed classification, has no badge.
+func (b *builder) childSetBadge(dp model.ID, children []model.ID, boxes map[model.ID]TreeBox) (TreeBadge, bool) {
 	scope := b.scopes[dp]
-	if scope == nil || scope.Classification == "" {
+	if len(children) == 0 || scope == nil || scope.Classification == "" {
 		return TreeBadge{}, false
 	}
 	x1, y1 := leftMid(boxes[dp])
-	x2, y2 := rightMid(boxes[child])
+	x2, y2 := rightMid(boxes[children[0]])
 	return TreeBadge{X: (x1 + x2) / 2, Y: (y1+y2)/2 - treeBadgeLift, Text: string(scope.Classification)}, true
 }
 
@@ -478,7 +500,7 @@ func (t *moduleTree) add(parent, child model.ID, label string) {
 }
 
 // root is the top module of the containment tree that holds a module.
-func (t *moduleTree) root(id model.ID) model.ID { return treeRoot(t.parentOf, id) }
+func (t *moduleTree) root(id model.ID) string { return string(treeRoot(t.parentOf, id)) }
 
 // moduleStructure draws the containment tree of the modules (D9).
 func (b *builder) moduleStructure() ModuleStructureView {
@@ -507,7 +529,9 @@ func (b *builder) modulePart(tree *moduleTree, ids []model.ID) TreePart {
 	}
 	forest := layoutForest(ids, tree.children, heights)
 	list := nestedItems(forest.Shape, func(i int) TreeItem { return views[ids[i]].entry })
-	boxes := moduleBoxes(flattenItems(list), placementsOf(ids, forest.Boxes), views)
+	boxes := treeBoxes(flattenItems(list), placementsOf(ids, forest.Boxes), depthColumn, func(item TreeItem) []NodeLine {
+		return views[model.ID(item.ID)].lines
+	})
 	return TreePart{
 		Drawing: TreeDrawing{
 			Width:  blockWidth(treeColumns(forest)),
@@ -589,21 +613,6 @@ func compartmentValue(detail TreeDetail) []string {
 	return lines
 }
 
-// moduleBoxes draws the modules in drawing order, each at its placement.
-func moduleBoxes(items []TreeItem, placed map[model.ID]treeBox, views map[model.ID]moduleView) []TreeBox {
-	boxes := make([]TreeBox, 0, len(items))
-	for _, item := range items {
-		id := model.ID(item.ID)
-		at, view := placed[id], views[id]
-		boxes = append(boxes, TreeBox{
-			ID: item.ID, Label: item.Label,
-			X: treeX(at.Depth), Y: at.Y, Width: nodeWidth, Height: view.height,
-			Lines: view.lines,
-		})
-	}
-	return boxes
-}
-
 // compositionEdges draws one line from each composite to each module it contains. A filled
 // diamond marks the composite end.
 func (t *moduleTree) compositionEdges(boxes map[model.ID]TreeBox) []TreeEdge {
@@ -653,9 +662,7 @@ func (b *builder) criterionRecords() (map[model.ID]*model.Criterion, []model.ID)
 func (b *builder) measurePart(criteria map[model.ID]*model.Criterion, ids []model.ID) TreePart {
 	forest := layoutForest(ids, allocationChildren(criteria, ids), uniformHeights(len(ids)))
 	list := nestedItems(forest.Shape, func(i int) TreeItem { return b.measureEntry(ids[i], criteria[ids[i]]) })
-	boxes := treeBoxes(flattenItems(list), placementsOf(ids, forest.Boxes), func(_ model.ID, depth int) int {
-		return treeX(depth)
-	})
+	boxes := treeBoxes(flattenItems(list), placementsOf(ids, forest.Boxes), depthColumn, itemLines)
 	return TreePart{
 		Drawing: TreeDrawing{
 			Width:  blockWidth(treeColumns(forest)),
@@ -703,17 +710,18 @@ func allocationEdges(criteria map[model.ID]*model.Criterion, ids []model.ID, box
 }
 
 // measureEntry is the list entry and box of one criterion. A criterion without a metric, an
-// operator, and a value shows its statement and is marked not measurable.
+// operator, and a value shows its statement, and its box carries the Not measurable tag.
 func (b *builder) measureEntry(id model.ID, c *model.Criterion) TreeItem {
 	item := TreeItem{
 		ID: string(id), Ref: b.ref(id), Label: originLabel(c.Origin),
 		Text: criterionPredicate(c), Details: b.measureDetails(id, c),
 	}
+	item.Box = item.Text
 	if item.Text == "" {
 		item.Text = text(c.Statement)
 		item.Note = treeNotMeasurable
+		item.Box = treeNotMeasurable + ": " + item.Text
 	}
-	item.Box = item.Text
 	return item
 }
 
@@ -727,17 +735,4 @@ func (b *builder) measureDetails(id model.ID, c *model.Criterion) []TreeDetail {
 		details = append(details, TreeDetail{Name: "Allocated from", Refs: []Ref{b.ref(c.AllocatedFrom.Target)}})
 	}
 	return details
-}
-
-// criterionPredicate states a measurable criterion as metric, operator, value, and unit. It is
-// empty when the criterion has no metric, operator, or value.
-func criterionPredicate(c *model.Criterion) string {
-	if c.Metric == nil || c.Op == nil || c.Value == nil {
-		return ""
-	}
-	parts := []string{*c.Metric, string(*c.Op), criterionValue(*c.Value)}
-	if c.Unit != nil {
-		parts = append(parts, *c.Unit)
-	}
-	return strings.Join(parts, " ")
 }
