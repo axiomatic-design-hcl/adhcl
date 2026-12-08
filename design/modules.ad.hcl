@@ -1,4 +1,4 @@
-# Logical module structure (composite subsystem hierarchy and 25 leaf
+# Logical module structure (composite subsystem hierarchy and 27 leaf
 # realization modules with full architecture-profile contracts) and runtime
 # command flows.
 
@@ -36,7 +36,7 @@ module "diagram_subsystem" {
 module "diagram_view_subsystem" {
   alias    = "M3.3"
   within   = module.diagram_subsystem
-  contains = [module.records_projection, module.context_snapshots, module.navigation_guide]
+  contains = [module.records_projection, module.context_snapshots, module.navigation_guide, module.source_texts]
   cites    = [source.diagram_plan, source.workbench_plan]
 }
 
@@ -161,7 +161,7 @@ module "validation_delivery" {
   within            = module.validation_subsystem
   realizes          = [dp.validation_presenter]
   inputs            = ["validate.Request, buildVersion, selection findings, coreResult, ownerResults, and stdout io.Writer."]
-  outputs           = ["Composed validate.Result, deterministic five-section text report on stdout, and exit code 0 or 1."]
+  outputs           = ["Composed validate.Result including the admitted core sources, deterministic five-section text report on stdout, and exit code 0 or 1."]
   owns_state        = [state.composed_validation_result]
   dependencies      = [module.version_cmd, module.source_admission, module.schema_resolution, module.snapshot_selector, module.core_assessment, module.local_owners]
   invariants        = ["Profile selection maps diagnostic severities only without changing underlying truth or unresolved obligations.", "Findings sort stably by file, start line, start column, code, and subject.", "Exit code 0 requires every required stage complete, zero error findings, and successful stdout delivery."]
@@ -242,6 +242,20 @@ module "navigation_guide" {
   failure_behavior  = "Emit empty preset lists when the model has no branches or no decisions without panicking."
   acceptance_checks = [fr.build_navigation_presets.criterion.generalized_navigation_presets, scenario.d14_diagram_navigation_presets]
   cites             = source.workbench_plan
+}
+
+module "source_texts" {
+  alias             = "M3.3.4"
+  within            = module.diagram_view_subsystem
+  realizes          = [dp.source_text_projector]
+  inputs            = ["The admitted core sources of the active validate.Result and the input-relative naming rule of the records projection."]
+  outputs           = ["One JSON-tagged file and text record per selected core file, sorted by file name."]
+  owns_state        = [state.source_texts_payload]
+  dependencies      = [module.diagram_bridge, module.validation_delivery, module.records_projection]
+  invariants        = ["Pure function performing zero I/O; the text is the admitted bytes, never a second read of the file.", "Each file name equals the file field of the records that the file declares.", "Order is by file name and independent of Go map iteration order."]
+  failure_behavior  = "Emit an empty list when the result exposes no sources, so the page shows no source control instead of failing."
+  acceptance_checks = [fr.project_source_texts.criterion.assessed_source_texts, scenario.d15_payload_source_texts]
+  cites             = source.workbench_source_and_theme
 }
 
 # ---------------------------------------------------------------------------
@@ -474,6 +488,7 @@ flow "diagram_command" {
     module.records_projection,
     module.context_snapshots,
     module.navigation_guide,
+    module.source_texts,
     module.payload_embedding,
     module.diagram_sink,
   ]

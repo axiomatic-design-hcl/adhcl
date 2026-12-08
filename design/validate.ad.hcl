@@ -32,7 +32,7 @@ state "owner_assessments" {
 }
 
 state "composed_validation_result" {
-  description = "Composed validate.Result with profile-projected severities, deterministically sorted findings, stage statuses, unresolved causes, and rendered text report output."
+  description = "Composed validate.Result with profile-projected severities, deterministically sorted findings, stage statuses, unresolved causes, the admitted core source bytes, and rendered text report output."
   cites       = source.axiomatic_design_doc
 }
 
@@ -196,10 +196,10 @@ dp "alt_shared_mutable_validator" {
 dp "validation_presenter" {
   alias          = "DP2.5"
   controls       = [fr.deliver_validation_report]
-  responsibility = "Compose independent core and owner results, apply profile severity projection, sort findings stably, render the five-section text report, and derive the process exit code."
+  responsibility = "Compose independent core and owner results, apply profile severity projection, sort findings stably, expose the admitted core sources on validate.Result, render the five-section text report, and derive the process exit code."
   decision       = "selected"
   owns_state     = [state.composed_validation_result]
-  reads_state    = [state.build_version, state.core_assessment, state.owner_assessments]
+  reads_state    = [state.build_version, state.parsed_sources, state.core_assessment, state.owner_assessments]
   holds_if       = [assumption.read_only_downstream]
   cites          = source.axiomatic_design_doc
 }

@@ -1,5 +1,5 @@
 # Acceptance, change, and failure scenarios covering every active leaf FR
-# criterion across version, validate (V1-V12), diagram (D1-D14), the workbench
+# criterion across version, validate (V1-V12), diagram (D1-D15), the workbench
 # shell and views (W1-W3), and the six systems engineering diagrams.
 
 # ---------------------------------------------------------------------------
@@ -372,6 +372,18 @@ scenario "w3_payload_shape_change" {
     "Expect only the navigation builder, shell, six views, and the D4, D5, D6, and D14 builders to need updates.",
   ]
   cites = source.workbench_plan
+}
+
+scenario "d15_payload_source_texts" {
+  kind        = "operational"
+  verifies    = [fr.project_source_texts.criterion.assessed_source_texts]
+  under       = workload.semantic_changes
+  description = "D15: Build the payload for a single core file, a core directory, and a manifest; the payload holds the admitted text of every selected core file under the records' file names."
+  steps = [
+    "Run diagram.Build on validate.Run results for a core file, a two-file core directory, and a manifest that lists core files and attachments.",
+    "Expect one source text per selected core file, sorted by file name, each byte-equal to the file and named like the file field of its records, and no attachment or manifest text.",
+  ]
+  cites = source.workbench_source_and_theme
 }
 
 # ---------------------------------------------------------------------------

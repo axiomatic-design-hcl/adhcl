@@ -1,5 +1,5 @@
 # Diagram branch decomposition (Level 2B: FR3.1-FR3.5 / DP3.1-DP3.5; Level 3B:
-# FR3.3.1-FR3.3.3 / DP3.3.1-DP3.3.3 under the payload builder; Level 3C:
+# FR3.3.1-FR3.3.4 / DP3.3.1-DP3.3.4 under the payload builder; Level 3C:
 # FR3.4.1-FR3.4.4 / DP3.4.1-DP3.4.4 under the workbench renderer), sibling
 # influence matrices, rejected alternatives, decisions, states, and process
 # variables. The Systems Engineering subsystem (DP3.4.4) lives in systems.ad.hcl.
@@ -34,6 +34,11 @@ state "context_snapshots" {
 state "navigation_presets" {
   description = "Payload navigation data: generalized filter presets per top-level FR branch, requirement-diagram focus presets, source-file decision filters, sibling-set scopes in hierarchy order, finding-code guide text, default context, tool version, profile, and candidate."
   cites       = [source.workbench_plan]
+}
+
+state "source_texts_payload" {
+  description = "The text of every selected core file, keyed by the same input-relative file name that the payload records carry, in file-name order."
+  cites       = source.workbench_source_and_theme
 }
 
 state "embedded_payload_document" {
@@ -109,12 +114,12 @@ fr "build_workbench_payload" {
   alias      = "FR3.3"
   parent     = dp.diagram_pipeline
   need       = [need.visual_design_diagram, need.systems_engineering_views]
-  statement  = "Build the deterministic workbench payload: the declared records, one Go-derived assessment snapshot per operating context, and navigation presets with guide text, containing every design fact the client needs."
+  statement  = "Build the deterministic workbench payload: the declared records, one Go-derived assessment snapshot per operating context, navigation presets with guide text, and the text of each selected core file, containing every design fact the client needs."
   bounded_by = [constraint.no_derived_logic_in_presentation, constraint.not_sysml]
-  cites      = [source.diagram_plan, source.systems_plan, source.workbench_plan]
+  cites      = [source.diagram_plan, source.systems_plan, source.workbench_plan, source.workbench_source_and_theme]
 
   criterion "complete_deterministic_payload" {
-    statement      = "diagram.Build performs no I/O, emits identical payload values for identical inputs, delivers every declared record and every derived fact (matrices, classifications, cycles, junction kinds, design orders, cell counts, impacts, verified criteria, findings and counts, inherited needs, hierarchy numbers) for each operating context, preserves ? unknowns, and requires no derivation in the client."
+    statement      = "diagram.Build performs no I/O, emits identical payload values for identical inputs, delivers every declared record, the text of every selected core file, and every derived fact (matrices, classifications, cycles, junction kinds, design orders, cell counts, impacts, verified criteria, findings and counts, inherited needs, hierarchy numbers) for each operating context, preserves ? unknowns, and requires no derivation in the client."
     metric         = "pure diagram.Build derives a deterministic complete payload covering records, per-context snapshots, and navigation presets with zero undeclared links"
     op             = "=="
     value          = true
@@ -188,7 +193,7 @@ dp "diagram_assessment_bridge" {
 dp "diagram_view_builder" {
   alias          = "DP3.3"
   controls       = [fr.build_workbench_payload]
-  responsibility = "Compose pure payload construction across the model records projection, the per-context assessment snapshots, and the navigation presets with guide text."
+  responsibility = "Compose pure payload construction across the model records projection, the per-context assessment snapshots, the navigation presets with guide text, and the source texts of the selected core files."
   decision       = "selected"
   bounded_by     = [constraint.no_derived_logic_in_presentation, constraint.not_sysml]
   holds_if       = [assumption.read_only_downstream]
@@ -495,12 +500,12 @@ fr "project_model_records" {
   alias      = "FR3.3.1"
   parent     = dp.diagram_view_builder
   need       = [need.visual_design_diagram]
-  statement  = "Project every declared model record, hierarchy number, and active and leaf ID set into plain JSON-tagged records without computing any assessment."
+  statement  = "Project every declared model record with its source file and its start and end lines, every hierarchy number, and the active and leaf ID sets into plain JSON-tagged records without computing any assessment."
   bounded_by = [constraint.no_derived_logic_in_presentation]
   cites      = [source.diagram_plan, source.workbench_plan]
 
   criterion "faithful_record_projection" {
-    statement      = "Every declared record kind of the model appears once in the payload with its source file, references kept as IDs, hierarchy numbers following sibling-set order, and the active and leaf FR and DP ID sets; no link or field is invented."
+    statement      = "Every declared record kind of the model appears once in the payload with its source file and the start and end lines of its block, references kept as IDs, hierarchy numbers following sibling-set order, and the active and leaf FR and DP ID sets; no link or field is invented."
     metric         = "the payload record sets equal the resolved model records for every declared kind with hierarchy numbers and ID sets in sibling-set order"
     op             = "=="
     value          = true
@@ -551,6 +556,26 @@ fr "build_navigation_presets" {
   }
 }
 
+fr "project_source_texts" {
+  alias      = "FR3.3.4"
+  parent     = dp.diagram_view_builder
+  need       = [need.visual_design_diagram]
+  statement  = "Project the text of every selected core file into the payload, keyed by the file name that the payload records carry, exactly as validation read it."
+  bounded_by = [constraint.offline_read_only, constraint.no_derived_logic_in_presentation]
+  cites      = source.workbench_source_and_theme
+
+  criterion "assessed_source_texts" {
+    statement      = "The payload holds one source text per selected core file, in file-name order, equal byte for byte to the bytes that validation admitted, under the same input-relative name as the file field of the records it declares; diagram.Build reads no file."
+    metric         = "every selected core file has exactly one payload source text equal to its admitted bytes under the records' file name"
+    op             = "=="
+    value          = true
+    under          = workload.semantic_changes
+    allocated_from = fr.build_workbench_payload.criterion.complete_deterministic_payload
+    origin         = "proposed"
+    cites          = source.workbench_source_and_theme
+  }
+}
+
 dp "model_records_projector" {
   alias          = "DP3.3.1"
   controls       = [fr.project_model_records]
@@ -584,6 +609,18 @@ dp "navigation_guide_builder" {
   cites          = [source.workbench_plan]
 }
 
+dp "source_text_projector" {
+  alias          = "DP3.3.4"
+  controls       = [fr.project_source_texts]
+  responsibility = "Copy the admitted core sources that validate.Result exposes into JSON-tagged file and text records in sources.go, naming each file with the input-relative rule of the records projection, sorted by file name."
+  decision       = "selected"
+  owns_state     = [state.source_texts_payload]
+  reads_state    = [state.bridged_result]
+  bounded_by     = [constraint.offline_read_only]
+  holds_if       = [assumption.read_only_downstream]
+  cites          = source.workbench_source_and_theme
+}
+
 pv "pv_model_records_projector" {
   alias    = "PV3.3.1"
   realizes = [dp.model_records_projector]
@@ -608,7 +645,15 @@ pv "pv_navigation_guide_builder" {
   cites    = source.workbench_plan
 }
 
-# Level 3B coupling matrix (FR3.3.1-FR3.3.3 x DP3.3.1-DP3.3.3) -> decoupled: DP3.3.1, DP3.3.2, DP3.3.3
+pv "pv_source_text_projector" {
+  alias    = "PV3.3.4"
+  realizes = [dp.source_text_projector]
+  kind     = "go_file"
+  address  = "internal/diagram/sources.go; internal/validate/result.go:Result.Sources"
+  cites    = source.workbench_source_and_theme
+}
+
+# Level 3B coupling matrix (FR3.3.1-FR3.3.4 x DP3.3.1-DP3.3.4) -> decoupled: DP3.3.1, DP3.3.2, DP3.3.3, DP3.3.4
 
 influence {
   from             = [dp.model_records_projector]
@@ -671,20 +716,60 @@ influence {
 }
 
 influence {
+  from             = [dp.source_text_projector]
+  to               = fr.project_source_texts
+  effect           = "material"
+  mechanism        = "The source text projector directly determines which file texts enter the payload, under which names, and in which order."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_source_and_theme
+}
+
+influence {
+  from             = [dp.model_records_projector]
+  to               = fr.project_source_texts
+  effect           = "material"
+  mechanism        = "A source text is found from a record by its file name, so the input-relative naming rule of the records projection fixes the names that the source texts must carry."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_source_and_theme
+}
+
+influence {
   from     = [dp.context_snapshot_builder, dp.navigation_guide_builder]
+  to       = fr.project_source_texts
+  effect   = "none"
+  because  = "The source texts come from the admitted sources of the active run alone; snapshots and navigation presets neither read nor change them."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.source_text_projector]
+  to       = fr.build_navigation_presets
+  effect   = "none"
+  because  = "Navigation presets derive from the records, the snapshots, and the request echo; they never read the source texts."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.context_snapshot_builder, dp.navigation_guide_builder, dp.source_text_projector]
   to       = fr.project_model_records
   effect   = "none"
-  because  = "The records projector reads only the resolved Graph and selection and is built before snapshots and navigation presets, which never alter projected records."
+  because  = "The records projector reads only the resolved Graph and selection and is built before snapshots, navigation presets, and source texts, which never alter projected records."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
 }
 
 influence {
-  from     = [dp.navigation_guide_builder]
+  from     = [dp.navigation_guide_builder, dp.source_text_projector]
   to       = fr.build_context_snapshots
   effect   = "none"
-  because  = "Snapshots are derived from each context's assessment and the projected records alone; navigation presets are derived afterwards and never alter them."
+  because  = "Snapshots are derived from each context's assessment and the projected records alone; navigation presets and source texts are derived separately and never alter them."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
@@ -693,7 +778,7 @@ influence {
 expect "level3b_diagram_views_decoupled" {
   scope          = dp.diagram_view_builder
   classification = "decoupled"
-  order          = [dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder]
+  order          = [dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.source_text_projector]
   basis          = "source"
   under          = workload.semantic_changes
   cites          = [source.diagram_plan, source.workbench_plan]

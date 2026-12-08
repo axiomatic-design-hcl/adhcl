@@ -27,6 +27,10 @@ source "workbench_plan" {
   url   = "../docs/plans/diagram-workbench-plan.md"
 }
 
+source "workbench_source_and_theme" {
+  title = "Maintainer request: a raw .ad.hcl source panel and a dark mode switch for the diagram workbench"
+}
+
 source "readme" {
   title = "adhcl README and command reference"
   url   = "../README.md"
@@ -41,7 +45,7 @@ design "adhcl" {
   boundary = "Offline, read-only Go command-line tool adhcl covering the version, validate, and diagram subcommands over requirements_hcl/core/1 files, immediate core directories, and explicit .ad.project.hcl manifests with three built-in owners. The diagram subcommand emits one self-contained interactive design workbench (seven views, an operating-context switcher, and six systems engineering diagrams: requirement diagram, functional decomposition tree, requirements traceability matrix, module structure, measures tree, and module junction). Excludes expression evaluation, network access, plugin installation, live infrastructure observation, external behavior model resolution, watch servers, SysML XMI interchange, and proof of system implementation."
   level    = "architecture"
   workload = workload.semantic_changes
-  cites    = [source.axiomatic_design_doc, source.diagram_plan, source.systems_plan, source.workbench_plan, source.readme, source.spec_pin]
+  cites    = [source.axiomatic_design_doc, source.diagram_plan, source.systems_plan, source.workbench_plan, source.workbench_source_and_theme, source.readme, source.spec_pin]
 }
 
 workload "semantic_changes" {
