@@ -71,6 +71,8 @@ Every record has an inspector. Select a record to open its details, and use the 
 
 To read the raw `.ad.hcl` text of a record, select its location (for example `design.ad.hcl:68`) in the inspector. A source panel slides in from the right with the record's lines highlighted. The **Source** button in the top bar opens the same panel, and its file list shows every core file of the input. The panel shows the text that `adhcl` read and assessed, so it stays correct when you move or share the page. Press `Esc` to close the panel.
 
+The page has a light and a dark color theme. It opens in the theme that you chose last, or else in the color scheme of your system. Use the **Dark mode** button in the top bar to switch. The browser keeps your choice for later pages. The PNG export uses the active theme, and printing always uses the light theme.
+
 The page embeds one assessed snapshot for the unconditional design and one for each declared `context`. Use the operating-context switcher to change the snapshot. `--context REF` selects the snapshot that is active when the page opens. Without `--context`, the page opens on the unconditional snapshot, as `validate` does. The page shows a context that fails assessment as unavailable. If the context that you select with `--context` fails assessment, the command reports it as a blocked assessment.
 
 The workbench has these exports:

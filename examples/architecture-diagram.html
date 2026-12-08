@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:">
 <title>design.pallet_count · adhcl workbench</title>
 <style>
 :root {
-  /* Crisp Clean Light Workbench Palette (WCAG AA >= 4.5:1 verified) */
+  /* Light theme. Every color of the page is a token here, and the dark theme below redefines each one. */
+  color-scheme: light;
   --bg: #F8F9FA;
   --surface: #FFFFFF;
   --surface-subtle: #F3F4F6;
@@ -17,7 +19,7 @@
 
   --ink: #111827;
   --ink-secondary: #374151;
-  --ink-muted: #6B7280;
+  --ink-muted: #656E7C;
 
   /* Purposeful semantic colors */
   --ok-ink: #14532D;
@@ -77,9 +79,9 @@
   --edge-strong: #64748B;
   --surface-sunken: #FAFAFB;
   --surface-well: #FCFCFD;
-  --cell-zero-ink: #CBD5E1;
+  --cell-zero-ink: #8A94A6;
   --cell-unk-bg: #F8FAFC;
-  --cell-unk-ink: #94A3B8;
+  --cell-unk-ink: #64748B;
   --knob: #FFFFFF;
   --glass: rgba(255, 255, 255, 0.95);
   --backdrop: rgba(17, 24, 39, 0.22);
@@ -97,6 +99,91 @@
   --shadow-lg: 0 20px 44px rgba(17,24,39,0.16), 0 4px 12px rgba(17,24,39,0.06);
   --rail-w: 244px;
   --drawer-w: 460px;
+}
+
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0D1117;
+    --surface: #161B22;
+    --surface-subtle: #21262D;
+    --surface-hover: #2A313B;
+    --border: #30363D;
+    --border-strong: #484F58;
+
+    --ink: #E6EDF3;
+    --ink-secondary: #C9D1D9;
+    --ink-muted: #8B949E;
+
+    --ok-ink: #7EE2A8;
+    --ok-bg: #12321F;
+    --ok-bg-soft: #0F2418;
+    --ok-border: #2B6E45;
+    --ok-solid: #2EA043;
+
+    --warn-ink: #F2CC60;
+    --warn-bg: #3B2C0A;
+    --warn-border: #7A5A12;
+    --warn-solid: #D29922;
+
+    --danger-ink: #FFA198;
+    --danger-bg: #42181A;
+    --danger-bg-soft: #2D1214;
+    --danger-border: #8E2C2C;
+    --danger-solid: #C93C37;
+
+    --accent-ink: #9CC7FF;
+    --accent-bg: #142D52;
+    --accent-bg-soft: #0F1F38;
+    --accent-border: #2F5DA8;
+    --accent-solid: #1F6FEB;
+
+    --purple-ink: #D2B8FF;
+    --purple-bg: #2B1F4A;
+    --purple-border: #6045A8;
+
+    --unk-ink: #A9B4C2;
+    --unk-bg: #1E252E;
+    --unk-border: #3A4450;
+
+    --on-ink: #0D1117;
+    --on-ink-muted: #57606A;
+    --on-ink-soft: #30363D;
+    --on-ink-line: rgba(13, 17, 23, 0.25);
+    --on-solid: #FFFFFF;
+    --ink-hover: #FFFFFF;
+    --ink-slate: #A9B4C2;
+    --ink-tertiary: #AAB3BE;
+    --accent-solid-hover: #1A5FCC;
+    --accent-ink-strong: #C6DDFF;
+    --accent-fill: rgba(88, 166, 255, 0.22);
+    --focus-ring: rgba(88, 166, 255, 0.45);
+    --ok-ink-mid: #56D08A;
+    --warn-bg-soft: #2A2009;
+    --warn-ink-mid: #E3B341;
+    --warn-ink-strong: #F2CC60;
+    --danger-ink-mid: #FF8F86;
+    --indigo-bg: #1E2050;
+    --indigo-border: #5B61D6;
+    --indigo-ink: #C7CDFF;
+    --indigo-solid: #8B91F7;
+    --edge: #6E7781;
+    --edge-strong: #8B949E;
+    --surface-sunken: #1B2129;
+    --surface-well: #12171E;
+    --cell-zero-ink: #6E7781;
+    --cell-unk-bg: #1B2129;
+    --cell-unk-ink: #9AA5B1;
+    --knob: #E6EDF3;
+    --glass: rgba(22, 27, 34, 0.92);
+    --backdrop: rgba(1, 4, 9, 0.55);
+    --backdrop-strong: rgba(1, 4, 9, 0.7);
+
+    --shadow-xs: 0 1px 2px rgba(0,0,0,0.4);
+    --shadow-sm: 0 2px 6px rgba(0,0,0,0.45), 0 1px 2px rgba(0,0,0,0.3);
+    --shadow-md: 0 6px 18px rgba(0,0,0,0.5), 0 2px 4px rgba(0,0,0,0.3);
+    --shadow-lg: 0 20px 44px rgba(0,0,0,0.6), 0 4px 12px rgba(0,0,0,0.4);
+  }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -293,6 +380,7 @@ code.inl {
 .btn.sm { padding: 4px 9px; font-size: 12px; }
 .btn.ghost { border-color: transparent; background: transparent; color: var(--ink-secondary); }
 .btn.ghost:hover { background: var(--surface-subtle); color: var(--ink); }
+.btn.theme-toggle[aria-pressed="true"] { background: var(--surface-subtle); border-color: var(--border-strong); color: var(--ink); }
 .btn.menu-btn, .btn.mobile-search-btn { display: none; }
 
 .eref {
@@ -887,6 +975,7 @@ button.loc-tag:hover { color: var(--accent-ink); background: var(--accent-bg-sof
         <button type="button" class="btn sm mobile-search-btn" id="open-cmd-mobile">Search</button>
         <button type="button" class="pill accent" id="top-ctx-pill"></button>
         <button type="button" class="btn sm ghost" id="open-source-top" aria-controls="src-panel">Source</button>
+        <button type="button" class="btn sm ghost theme-toggle" id="theme-toggle" aria-pressed="false" title="Switch between the light and the dark theme">◐ Dark mode</button>
         <button type="button" class="btn sm ghost" id="open-guide-top">Legend &amp; Guide</button>
       </div>
     </header>
@@ -992,7 +1081,7 @@ button.loc-tag:hover { color: var(--accent-ink); background: var(--accent-bg-sof
 
   // Theme tokens. Every color of the page is a CSS custom property of workbench.css. SVG presentation
   // attributes do not read custom properties in every browser, so drawings resolve the token value
-  // when they are built.
+  // when they are built. A theme change clears these values and redraws.
   const TOKEN_VALUES = new Map();
   function tok(name) {
     let value = TOKEN_VALUES.get(name);
@@ -3978,6 +4067,50 @@ button.loc-tag:hover { color: var(--accent-ink); background: var(--accent-bg-sof
   document.addEventListener("keydown", (e) => {
     if (srcPanel.open && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeSource(); }
   }, true);
+
+  // -------------------------------------------------------------------------
+  // 10. Color Theme (light and dark token sets, saved choice, top-bar switch)
+  // -------------------------------------------------------------------------
+  const THEME_KEY = "adhcl.workbench.theme";
+  const darkScheme = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  let printTheme = "";
+
+  // Browser storage can be unavailable, for example in a sandboxed frame; then the choice lasts for the open page.
+  function savedTheme() {
+    try { const v = localStorage.getItem(THEME_KEY); return v === "dark" || v === "light" ? v : ""; } catch { return ""; }
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    TOKEN_VALUES.clear();
+    document.getElementById("theme-toggle").setAttribute("aria-pressed", String(theme === "dark"));
+  }
+
+  function toggleTheme() {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* the choice lasts for the open page */ }
+    applyTheme(next);
+    render(false);
+  }
+
+  applyTheme(savedTheme() || (darkScheme && darkScheme.matches ? "dark" : "light"));
+  document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
+  if (darkScheme && darkScheme.addEventListener) {
+    darkScheme.addEventListener("change", (e) => { if (!savedTheme()) { applyTheme(e.matches ? "dark" : "light"); render(false); } });
+  }
+  // Printing uses the light theme, including the token colors that SVG drawings resolved.
+  window.addEventListener("beforeprint", () => {
+    if (document.documentElement.dataset.theme !== "dark") return;
+    printTheme = "dark";
+    applyTheme("light");
+    render(false);
+  });
+  window.addEventListener("afterprint", () => {
+    if (!printTheme) return;
+    applyTheme(printTheme);
+    printTheme = "";
+    render(false);
+  });
 
   paintShell();
   applyHash();

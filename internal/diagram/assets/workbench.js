@@ -25,7 +25,7 @@
 
   // Theme tokens. Every color of the page is a CSS custom property of workbench.css. SVG presentation
   // attributes do not read custom properties in every browser, so drawings resolve the token value
-  // when they are built.
+  // when they are built. A theme change clears these values and redraws.
   const TOKEN_VALUES = new Map();
   function tok(name) {
     let value = TOKEN_VALUES.get(name);
@@ -3011,6 +3011,50 @@
   document.addEventListener("keydown", (e) => {
     if (srcPanel.open && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeSource(); }
   }, true);
+
+  // -------------------------------------------------------------------------
+  // 10. Color Theme (light and dark token sets, saved choice, top-bar switch)
+  // -------------------------------------------------------------------------
+  const THEME_KEY = "adhcl.workbench.theme";
+  const darkScheme = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  let printTheme = "";
+
+  // Browser storage can be unavailable, for example in a sandboxed frame; then the choice lasts for the open page.
+  function savedTheme() {
+    try { const v = localStorage.getItem(THEME_KEY); return v === "dark" || v === "light" ? v : ""; } catch { return ""; }
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    TOKEN_VALUES.clear();
+    document.getElementById("theme-toggle").setAttribute("aria-pressed", String(theme === "dark"));
+  }
+
+  function toggleTheme() {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* the choice lasts for the open page */ }
+    applyTheme(next);
+    render(false);
+  }
+
+  applyTheme(savedTheme() || (darkScheme && darkScheme.matches ? "dark" : "light"));
+  document.getElementById("theme-toggle").addEventListener("click", toggleTheme);
+  if (darkScheme && darkScheme.addEventListener) {
+    darkScheme.addEventListener("change", (e) => { if (!savedTheme()) { applyTheme(e.matches ? "dark" : "light"); render(false); } });
+  }
+  // Printing uses the light theme, including the token colors that SVG drawings resolved.
+  window.addEventListener("beforeprint", () => {
+    if (document.documentElement.dataset.theme !== "dark") return;
+    printTheme = "dark";
+    applyTheme("light");
+    render(false);
+  });
+  window.addEventListener("afterprint", () => {
+    if (!printTheme) return;
+    applyTheme(printTheme);
+    printTheme = "";
+    render(false);
+  });
 
   paintShell();
   applyHash();

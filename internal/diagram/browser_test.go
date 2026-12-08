@@ -42,6 +42,7 @@ const probeScript = `<script>(()=>{
 const p=window.__probe;
 const out={errors:p.errors,violations:p.violations,views:[],inspect:{found:false,opened:false,closed:false},
  source:{found:false,opened:false,text:false,highlight:false,closedFirst:false,focusBack:false,inspectorClosed:false,topOpened:false,files:0,wantFiles:0},
+ theme:{initial:"",toggled:false,saved:false,recolored:false,restored:false},
  contexts:[],disabledContexts:0,palette:{opened:false,results:0,closed:false},resources:[]};
 const hashes=%s;
 const root=()=>document.getElementById("view-root");
@@ -88,6 +89,18 @@ try{
  out.source.files=document.querySelectorAll("#src-file option").length;
  out.source.wantFiles=model.source_texts.length;
  press("Escape");
+ const html=document.documentElement,toggle=document.getElementById("theme-toggle");
+ const bodyBg=()=>getComputedStyle(document.body).backgroundColor;
+ const svgFills=()=>{open("#se/fdecomp");return [...root().querySelectorAll("svg [fill]")].map((n)=>n.getAttribute("fill")).join(" ");};
+ out.theme.initial=html.dataset.theme||"";
+ const firstBg=bodyBg(),firstFills=svgFills();
+ click(toggle);
+ out.theme.toggled=html.dataset.theme!==out.theme.initial&&toggle.getAttribute("aria-pressed")===String(html.dataset.theme==="dark");
+ out.theme.saved=(()=>{try{return localStorage.getItem("adhcl.workbench.theme")===html.dataset.theme;}catch(e){return false;}})();
+ out.theme.recolored=firstFills!==""&&bodyBg()!==firstBg&&svgFills()!==firstFills;
+ for(const h of hashes)visit(h);
+ click(toggle);
+ out.theme.restored=html.dataset.theme===out.theme.initial;
  out.disabledContexts=document.querySelectorAll("#ctx-seg [data-set-ctx]:disabled").length;
  const keys=[...new Set([...document.querySelectorAll("[data-set-ctx]")].filter((b)=>!b.disabled).map((b)=>b.dataset.setCtx))];
  for(const k of keys){const b=document.querySelector('[data-set-ctx="'+k+'"]:not(:disabled)');click(b);
@@ -128,7 +141,11 @@ type probeResult struct {
 	Views      []probeView
 	Inspect    struct{ Found, Opened, Closed bool }
 	Source     sourceProbe
-	Contexts   []struct {
+	Theme      struct {
+		Initial                             string
+		Toggled, Saved, Recolored, Restored bool
+	}
+	Contexts []struct {
 		Key    string
 		Active bool
 	}
@@ -210,11 +227,38 @@ func TestBrowserWorkbenchSmoke(t *testing.T) {
 				// When a browser loads it at the viewport width and the probe drives it
 				result := runProbe(t, browser, dir, width)
 
-				// Then the page ran without errors, rendered every view in every context, and stayed offline
+				// Then the page ran without errors, rendered every view in every context and theme, and stayed offline
 				assertProbe(t, c, result)
+				if result.Theme.Initial != "light" {
+					t.Errorf("opened in the %q theme under a light system scheme", result.Theme.Initial)
+				}
 			})
 		}
 	}
+}
+
+// TestBrowserOpensInTheSystemColorScheme loads a page in a browser whose system scheme is dark.
+func TestBrowserOpensInTheSystemColorScheme(t *testing.T) {
+	browser := chromiumPath()
+	if browser == "" {
+		t.Skip("no Chromium on PATH: the browser theme test did not run")
+	}
+	// Given a rendered page and no saved theme choice
+	c := browserCases()[1]
+	payload, err := Build(c.runs(), unconditionalKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := withProbe(t, payload)
+
+	// When a browser with a dark system scheme loads it
+	result := runProbe(t, browser, dir, 1280, "--blink-settings=preferredColorScheme=0")
+
+	// Then the page opens in the dark theme, and the switch still works
+	if result.Theme.Initial != "dark" {
+		t.Errorf("opened in the %q theme under a dark system scheme", result.Theme.Initial)
+	}
+	assertProbe(t, c, result)
 }
 
 func assertProbe(t *testing.T, c browserCase, result probeResult) {
@@ -238,6 +282,9 @@ func assertProbe(t *testing.T, c browserCase, result probeResult) {
 	if s := result.Source; !s.TopOpened || s.WantFiles == 0 || s.Files != s.WantFiles {
 		t.Errorf("source panel from the top bar: %+v, want opened with one file choice per source text", s)
 	}
+	if th := result.Theme; !th.Toggled || !th.Saved || !th.Recolored || !th.Restored {
+		t.Errorf("theme switch: %+v, want toggled with aria-pressed, saved, page and SVG colors changed, and switched back", th)
+	}
 	assertContexts(t, c, result)
 	if palette := result.Palette; !palette.Opened || palette.Results == 0 || !palette.Closed {
 		t.Errorf("palette: %+v, want opened by Ctrl+K, results for a query, and closed by Escape", palette)
@@ -256,8 +303,8 @@ func assertViews(t *testing.T, c browserCase, views []probeView) {
 			t.Errorf("%s in %q is wider than the viewport: %d > %d (widest element: %s)", view.Hash, view.Context, view.Width, view.Limit, view.Widest)
 		}
 	}
-	// One pass runs before any switch, then one pass follows each enabled context button.
-	wantVisits := len(viewHashes) * (2 + len(c.assess))
+	// One pass runs before any switch, one in the other color theme, then one follows each enabled context button.
+	wantVisits := len(viewHashes) * (3 + len(c.assess))
 	if len(views) != wantVisits {
 		t.Errorf("visited %d views, want %d", len(views), wantVisits)
 	}
@@ -310,7 +357,7 @@ func withProbe(t *testing.T, payload Payload) string {
 	return dir
 }
 
-func runProbe(t *testing.T, browser, dir string, width int) probeResult {
+func runProbe(t *testing.T, browser, dir string, width int, flags ...string) probeResult {
 	t.Helper()
 	file := filepath.Join(dir, "frame.html")
 	if err := os.WriteFile(file, []byte(fmt.Sprintf(probeFrame, width)), 0o600); err != nil {
@@ -319,7 +366,8 @@ func runProbe(t *testing.T, browser, dir string, width int) probeResult {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	profile := t.TempDir()
-	command := exec.CommandContext(ctx, browser, "--headless=new", "--disable-gpu", "--no-sandbox", "--user-data-dir="+profile, "--window-size=1400,1000", "--virtual-time-budget=5000", "--dump-dom", "file://"+file)
+	args := append([]string{"--headless=new", "--disable-gpu", "--no-sandbox", "--user-data-dir=" + profile, "--window-size=1400,1000", "--virtual-time-budget=5000", "--dump-dom"}, flags...)
+	command := exec.CommandContext(ctx, browser, append(args, "file://"+file)...)
 	dom, err := command.Output()
 	if err != nil {
 		t.Fatalf("browser failed: %v", err)
