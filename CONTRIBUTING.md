@@ -19,11 +19,13 @@ Run `make verify` before you open a pull request. It runs these targets in this 
 5. `test-race` runs tests with the race detector.
 6. `staticcheck` runs Staticcheck at a pinned version.
 7. `vulncheck` runs the Go vulnerability checker at a pinned version.
-8. `validate-examples` builds the binary, validates the examples, and generates their diagrams.
-9. `diagram-example-check` compares the generated architecture diagram with the committed page.
-10. `release-tag-check` tests the stable semantic-version tag validator.
-11. `release-annotation-check` tests annotated-tag verification from a tagless checkout.
-12. `release-version-check` builds with a linker-injected version and checks that `adhcl version` prints `adhcl v0.2.0`.
+8. `check-design` validates `design/`, requires every scope (including `master`) to be `uncoupled` or `decoupled`, and rejects regressions of any previously `uncoupled` scope.
+9. `check-design-test` tests the design independence gate script (`scripts/check-design.sh`).
+10. `validate-examples` builds the binary, validates the examples, and generates their diagrams.
+11. `diagram-example-check` compares the generated architecture diagram with the committed page.
+12. `release-tag-check` tests the stable semantic-version tag validator.
+13. `release-annotation-check` tests annotated-tag verification from a tagless checkout.
+14. `release-version-check` builds with a linker-injected version and checks that `adhcl version` prints `adhcl v0.2.0`.
 
 Run a single target when you change only part of the code. For example, run `make test` after a change to a single package.
 
@@ -35,6 +37,18 @@ Run a single target when you change only part of the code. For example, run `mak
 - `make pre-commit-run` runs all pre-commit hooks with `pre-commit run --all-files`.
 
 The pre-commit targets need the `pre-commit` tool on your path.
+
+## Design first
+
+Update the repository's `.ad.hcl` specification under `design/` before you implement any functional, CLI, or architectural change.
+
+Run `make check-design` before writing production code and confirm that:
+
+- `adhcl validate design` exits `0` with no errors.
+- Every scope (every sibling scope and `master`) is at least `decoupled` (`uncoupled` or `decoupled`, never `coupled` or `unresolved`).
+- Every scope that is already `uncoupled` remains `uncoupled`.
+
+If the design does not uphold, rework it in `design/` before implementing. Do not falsify influences or weaken `expect` blocks to satisfy the gate. See [AGENTS.md](AGENTS.md) for the full design-first workflow.
 
 ## Test first
 

@@ -43,3 +43,10 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+
+      - id: check-design
+        name: Check Axiomatic Design specification
+        entry: make check-design
+        language: system
+        files: ^design/.*\.ad\.hcl$
+        pass_filenames: false

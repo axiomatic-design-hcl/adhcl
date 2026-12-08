@@ -3,7 +3,7 @@ BINARY := bin/adhcl
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build test test-race vet fmt-check tidy-check staticcheck vulncheck validate-examples diagram-example-check release-tag-check release-annotation-check release-version-check verify clean
+.PHONY: help build test test-race vet fmt-check tidy-check staticcheck vulncheck check-design check-design-test validate-examples diagram-example-check release-tag-check release-annotation-check release-version-check verify clean
 
 help: ## List available commands.
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ {printf "%-28s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -36,6 +36,12 @@ staticcheck: ## Run Staticcheck.
 vulncheck: ## Run the Go vulnerability checker.
 	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 
+check-design: build ## Validate design/ and require all scopes at least decoupled with no uncoupled regressions.
+	sh scripts/check-design.sh --bin $(BINARY) design
+
+check-design-test: build ## Test the design independence gate script.
+	sh scripts/test-check-design.sh $(BINARY)
+
 validate-examples: build ## Validate the shipped core files and manifest.
 	$(BINARY) validate examples/minimal.ad.hcl
 	$(BINARY) validate --profile architecture examples/architecture.ad.hcl
@@ -62,7 +68,7 @@ release-version-check: ## Verify the linker-injected release version is reported
 	$(GO) build -ldflags '-X main.buildVersion=v0.2.0' -o "$$temporary/adhcl" ./cmd/adhcl; \
 	test "$$($$temporary/adhcl version)" = 'adhcl v0.2.0'
 
-verify: fmt-check tidy-check vet test test-race staticcheck vulncheck validate-examples diagram-example-check release-tag-check release-annotation-check release-version-check ## Run the complete local verification suite.
+verify: fmt-check tidy-check vet test test-race staticcheck vulncheck check-design check-design-test validate-examples diagram-example-check release-tag-check release-annotation-check release-version-check ## Run the complete local verification suite.
 
 clean: ## Remove locally built artifacts.
 	rm -rf bin dist

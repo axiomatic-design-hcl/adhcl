@@ -170,7 +170,20 @@ The diagnostic codes and their default severities come from `testdata/spec/docs/
 
 ## Method
 
-adhcl follows the design method in [docs/axiomatic-design.md](docs/axiomatic-design.md). That document describes the command contract and the attachment contract.
+adhcl follows the design method in [docs/axiomatic-design.md](docs/axiomatic-design.md). That document describes the command contract and the attachment contract. The repository maintains its own `.ad.hcl` specification under `design/`.
+
+## Design-first changes
+
+Any change to adhcl must go through the repository's `.ad.hcl` specification under `design/` before implementation:
+
+1. Update `design/*.ad.hcl` first to model the change (requirements, design parameters, influences, modules, scenarios, and `expect` blocks).
+2. Run `make check-design` to verify that the updated design upholds:
+   - `adhcl validate design` completes with zero errors.
+   - Every scope (each sibling scope and `master`) is at least `decoupled` (`uncoupled` or `decoupled`, never `coupled` or `unresolved`).
+   - Any scope that is already `uncoupled` stays `uncoupled` (no regression to `decoupled` or worse).
+3. Implement the change in Go only after the design upholds. If the design check fails, rework the design in `design/` first.
+
+See [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for the complete contributor and agent rules.
 
 ## Release
 
