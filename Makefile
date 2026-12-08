@@ -3,7 +3,7 @@ BINARY := bin/adhcl
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build test test-race vet fmt-check tidy-check staticcheck vulncheck check-design check-design-test validate-examples diagram-example-check release-tag-check release-annotation-check release-version-check verify clean
+.PHONY: help build test test-race vet fmt-check tidy-check staticcheck vulncheck check-design check-design-test validate-examples diagram-example-check release-tag-check release-annotation-check release-version-check release-prepare-check prepare-release verify clean
 
 help: ## List available commands.
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_-]+:.*##/ {printf "%-28s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -68,7 +68,13 @@ release-version-check: ## Verify the linker-injected release version is reported
 	$(GO) build -ldflags '-X main.buildVersion=v0.2.0' -o "$$temporary/adhcl" ./cmd/adhcl; \
 	test "$$($$temporary/adhcl version)" = 'adhcl v0.2.0'
 
-verify: fmt-check tidy-check vet test test-race staticcheck vulncheck check-design check-design-test validate-examples diagram-example-check release-tag-check release-annotation-check release-version-check ## Run the complete local verification suite.
+release-prepare-check: ## Test the release preparation script.
+	sh scripts/test-prepare-release.sh
+
+prepare-release: ## Prepare a release: make prepare-release version=vX.Y.Z (versions CHANGELOG.md).
+	sh scripts/prepare-release.sh "$(version)"
+
+verify: fmt-check tidy-check vet test test-race staticcheck vulncheck check-design check-design-test validate-examples diagram-example-check release-tag-check release-annotation-check release-version-check release-prepare-check ## Run the complete local verification suite.
 
 clean: ## Remove locally built artifacts.
 	rm -rf bin dist

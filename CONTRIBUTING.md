@@ -26,6 +26,7 @@ Run `make verify` before you open a pull request. It runs these targets in this 
 12. `release-tag-check` tests the stable semantic-version tag validator.
 13. `release-annotation-check` tests annotated-tag verification from a tagless checkout.
 14. `release-version-check` builds with a linker-injected version and checks that `adhcl version` prints `adhcl v0.2.0`.
+15. `release-prepare-check` tests the release preparation script (`scripts/prepare-release.sh`).
 
 Run a single target when you change only part of the code. For example, run `make test` after a change to a single package.
 
@@ -72,6 +73,8 @@ CI runs in `.github/workflows/ci.yml` on pull requests and on pushes to `main`.
 - The `build` job runs `go build ./cmd/adhcl` for these platforms on Go `1.26.11`: linux, darwin, and windows, each on amd64 and arm64.
 
 ## Releases
+
+To prepare a release, run `make prepare-release version=vX.Y.Z` from the repository root. The command checks that the version is a stable semantic version, that no tag has that name, and that the version is later than the latest stable tag in your clone. Fetch the tags first with `git fetch --tags`. It then renames the `## Unreleased` section of `CHANGELOG.md` to `## vX.Y.Z`. The section must exist once and must have at least one entry. The release version reaches the binary through the tag, so no other file holds it. The command creates no commit and no tag, and it prints the next steps: review the change, run `make verify`, commit `CHANGELOG.md`, create the annotated tag, and push the branch and the tag.
 
 The release workflow in `.github/workflows/release.yml` runs when a tag that matches `v*` is pushed. The workflow does these steps in order:
 
