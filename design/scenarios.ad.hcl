@@ -1,6 +1,7 @@
 # Acceptance, change, and failure scenarios covering every active leaf FR
 # criterion across version, validate (V1-V12), diagram (D1-D15), the workbench
-# shell, views, and source panel (W1-W5), and the six systems engineering diagrams.
+# shell, views, source panel, and color theme (W1-W7), and the six systems
+# engineering diagrams.
 
 # ---------------------------------------------------------------------------
 # Version & Validation scenarios (V1-V12 from docs/axiomatic-design.md)
@@ -402,13 +403,40 @@ scenario "w5_source_panel_change" {
   kind              = "change"
   verifies          = [fr.show_record_source.criterion.record_source_panel]
   vary              = [dp.source_panel]
-  expect_affected   = [fr.show_record_source]
+  expect_affected   = [fr.show_record_source, fr.switch_color_theme]
   expect_unaffected = [fr.render_workbench_shell, fr.render_workbench_views, fr.embed_workbench_payload, fr.se_diagram_canvas, fr.project_source_texts, fr.project_model_records]
   under             = workload.semantic_changes
-  description       = "W5: Change how the source panel lays out or highlights lines; only the panel's outcome changes, while the shell, the views, the embedding, the SE canvas, and the payload stay untouched."
+  description       = "W5: Change how the source panel lays out or highlights lines; the panel's outcome changes, and the theme outcome must be rechecked when the change touches its colors, while the shell, the views, the embedding, the SE canvas, and the payload stay untouched."
   steps = [
     "Change the line rendering or highlight rule of the source panel in workbench.js and workbench.css.",
     "Expect only the source panel checks to need updates, and the shell, view, canvas, and payload tests to pass unchanged.",
+  ]
+  cites = source.workbench_source_and_theme
+}
+
+scenario "w6_color_theme_switch" {
+  kind        = "operational"
+  verifies    = [fr.switch_color_theme.criterion.two_readable_themes]
+  under       = workload.semantic_changes
+  description = "W6: Switch between the light and the dark theme; every view keeps readable contrast, the choice survives a reload, and no color literal remains outside the token sets."
+  steps = [
+    "Check that both token sets in workbench.css define the same tokens, that every text and background token pair meets 4.5:1 contrast in each theme, and that workbench.js and workbench.css hold no color literal outside the token sets.",
+    "Open the generated page in a headless browser with a dark system scheme and with a light one, activate the switch by pointer and by Enter, visit every view and the source panel in both themes, and reload; expect the matching data-theme and aria-pressed values, the saved choice after reload, no console error, and no network request.",
+  ]
+  cites = source.workbench_source_and_theme
+}
+
+scenario "w7_theme_token_change" {
+  kind              = "change"
+  verifies          = [fr.switch_color_theme.criterion.two_readable_themes]
+  vary              = [dp.color_theme_switcher]
+  expect_affected   = [fr.switch_color_theme]
+  expect_unaffected = [fr.render_workbench_shell, fr.render_workbench_views, fr.show_record_source, fr.embed_workbench_payload, fr.se_d4_requirement_diagram, fr.se_diagram_canvas]
+  under             = workload.semantic_changes
+  description       = "W7: Change a token value of the dark theme; only the theme outcome changes, while the shell, the views, the source panel, the embedding, and the SE diagrams show the same facts."
+  steps = [
+    "Change one dark token value in workbench.css and rerun the contrast check and the browser smoke test.",
+    "Expect only the contrast check to react, and every view, the source panel, and every SE diagram to show the same content in both themes.",
   ]
   cites = source.workbench_source_and_theme
 }
@@ -493,10 +521,10 @@ scenario "se_builder_independence_change" {
   kind              = "change"
   verifies          = [fr.se_d6_rtm.criterion.d6_criterion_traceability]
   vary              = [dp.se_d6_rtm_builder]
-  expect_affected   = [fr.se_d6_rtm, fr.se_diagram_canvas]
+  expect_affected   = [fr.se_d6_rtm, fr.se_diagram_canvas, fr.switch_color_theme]
   expect_unaffected = [fr.se_d4_requirement_diagram, fr.se_d5_decomposition_tree, fr.se_d9_module_structure, fr.se_d13_measures_tree, fr.se_d14_module_junction, fr.se_geometric_layouts, fr.se_diagram_explanations, fr.render_workbench_views, fr.render_workbench_shell, fr.deliver_diagram_bytes]
   under             = workload.semantic_changes
-  description       = "Varying one SE diagram builder (D6 RTM) affects only D6 and the shared canvas; the five sibling SE builders, layouts, text, and the six workbench views remain unaffected."
+  description       = "Varying one SE diagram builder (D6 RTM) affects only D6, the shared canvas, and the theme check of its colors; the five sibling SE builders, layouts, text, and the six workbench views remain unaffected."
   steps = [
     "Modify the RTM row construction in workbench.js without changing payload fields or the layout functions.",
     "Run the client unit tests across all six builders and assert only D6 output and its canvas tab change.",

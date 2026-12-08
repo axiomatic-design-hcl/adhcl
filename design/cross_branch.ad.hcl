@@ -1,4 +1,4 @@
-# Cross-branch leaf-to-leaf influences resolving the 27 x 27 master matrix
+# Cross-branch leaf-to-leaf influences resolving the 28 x 28 master matrix
 # under workload.semantic_changes.
 #
 # Sibling-scope cells are declared in design.ad.hcl, validate.ad.hcl,
@@ -17,7 +17,7 @@
 # ---------------------------------------------------------------------------
 
 influence {
-  from     = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.report_version
   effect   = "none"
   because  = "The version handler prints main.buildVersion and exits without invoking any validation, diagram, payload, or workbench package."
@@ -31,7 +31,7 @@ influence {
 # ---------------------------------------------------------------------------
 
 influence {
-  from     = [dp.version_handler, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.select_and_parse_source
   effect   = "none"
   because  = "File selection and restricted HCL syntax parsing depend only on the input path and pinned expression profile, never on version identity or downstream stages."
@@ -41,7 +41,7 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.decode_and_resolve_graph
   effect   = "none"
   because  = "Schema decoding and typed graph resolution operate solely on parsed syntax units under the pinned core/1 schema, independent of tool version and downstream consumers."
@@ -65,7 +65,7 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.select_snapshot
   effect   = "none"
   because  = "Snapshot selection depends only on the resolved graph and requested candidate/context, never on build version or diagram packages."
@@ -85,7 +85,7 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.assess_core
   effect   = "none"
   because  = "Core assessment operates solely on the selected Snapshot and never reads build version or diagram presentation packages."
@@ -105,7 +105,7 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.assess_attachments
   effect   = "none"
   because  = "Owner assessment inspects only the manifest, attachment envelopes, and core snapshot without depending on build version or diagram packages."
@@ -135,7 +135,7 @@ influence {
 }
 
 influence {
-  from     = [dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.deliver_validation_report
   effect   = "none"
   because  = "Validation composition and text reporting do not import or depend on any diagram, payload, or workbench package."
@@ -149,7 +149,7 @@ influence {
 # ---------------------------------------------------------------------------
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.parse_diagram_request
   effect   = "none"
   because  = "Diagram CLI argument parsing runs before any file access, validation stage, payload builder, or workbench code."
@@ -169,7 +169,7 @@ influence {
 }
 
 influence {
-  from     = [dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.bridge_validated_snapshot
   effect   = "none"
   because  = "Payload builders and the client workbench run strictly after snapshot gating and never alter validate.Run or blocked-assessment diagnostics."
@@ -179,7 +179,7 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.deliver_diagram_bytes
   effect   = "none"
   because  = "deliverDiagram treats the rendered HTML buffer as opaque bytes and depends only on the output path from diagram_arg_parser."
@@ -203,7 +203,7 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel]
+  from     = [dp.version_handler, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel, dp.color_theme_switcher]
   to       = fr.project_model_records
   effect   = "none"
   because  = "The records projection copies declared records and hierarchy numbers and does not read the tool version, assessment results, owner outcomes, report formatting, CLI paths, or any client-side code."
@@ -223,7 +223,7 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.diagram_arg_parser, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel]
+  from     = [dp.version_handler, dp.diagram_arg_parser, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel, dp.color_theme_switcher]
   to       = fr.build_context_snapshots
   effect   = "none"
   because  = "Snapshots read only each context's validate.Result and the projected records, independent of version identity, CLI paths, byte delivery, and client-side code."
@@ -243,7 +243,7 @@ influence {
 }
 
 influence {
-  from     = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel]
+  from     = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel, dp.color_theme_switcher]
   to       = fr.build_navigation_presets
   effect   = "none"
   because  = "Navigation presets read only the projected records, the context snapshots, and the request echo; validation stages and client code do not feed them directly."
@@ -263,7 +263,7 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.diagram_arg_parser, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel]
+  from     = [dp.version_handler, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.diagram_arg_parser, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel, dp.color_theme_switcher]
   to       = fr.project_source_texts
   effect   = "none"
   because  = "The source texts are the admitted bytes as read, independent of version identity, decoding, selection, assessment, owner outcomes, CLI paths, byte delivery, and client-side code."
@@ -273,7 +273,7 @@ influence {
 }
 
 # ---------------------------------------------------------------------------
-# 15-18. Workbench renderer leaves (Scope F: dp.embedded_html_renderer)
+# 15-19. Workbench renderer leaves (Scope F: dp.embedded_html_renderer)
 # ---------------------------------------------------------------------------
 
 influence {
@@ -357,12 +357,32 @@ influence {
   cites    = source.workbench_source_and_theme
 }
 
+influence {
+  from             = [dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
+  to               = fr.switch_color_theme
+  effect           = "material"
+  mechanism        = "The shared tree renderer, the canvas and its PNG export background, and each SE builder choose the token of every fill, stroke, and text color they draw; a literal color or a low-contrast token pair breaks one of the themes."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.source_text_projector, dp.se_text_catalog]
+  to       = fr.switch_color_theme
+  effect   = "none"
+  because  = "The payload carries no color, and validation stages, CLI parsing, byte delivery, and the plain-English diagram catalog draw nothing, so none of them sets a theme color or the theme choice."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
 # ---------------------------------------------------------------------------
-# 19-21. SE subsystem leaves (Scope G: dp.systems_diagrams_subsystem)
+# 20-22. SE subsystem leaves (Scope G: dp.systems_diagrams_subsystem)
 # ---------------------------------------------------------------------------
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_diagram_explanations
   effect   = "none"
   because  = "The explanation catalog is a static, model-independent table of plain-English diagram descriptions and glossary terms."
@@ -372,7 +392,7 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_geometric_layouts
   effect   = "none"
   because  = "The tree and graph layout functions are pure model-free geometric engines over abstract nodes and edges."
@@ -392,17 +412,17 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_views, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_views, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_diagram_canvas
   effect   = "none"
-  because  = "The canvas reads only builder drawing specifications and shell services, not the payload, validation stages, CLI parsing, the six workbench views, or the source panel."
+  because  = "The canvas reads only builder drawing specifications and shell services, not the payload, validation stages, CLI parsing, the six workbench views, or the source panel, and theme tokens set only the colors of the drawing."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
 }
 
 # ---------------------------------------------------------------------------
-# 22-27. Six SE Diagram Builder leaves (Scope H: dp.se_diagram_builders)
+# 23-28. Six SE Diagram Builder leaves (Scope H: dp.se_diagram_builders)
 # ---------------------------------------------------------------------------
 
 # --- D4: Requirement Diagram (payload records, snapshot cycles, focus presets, graph layout) ---
@@ -417,10 +437,10 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_d4_requirement_diagram
   effect   = "none"
-  because  = "D4 reads only the embedded payload records and the layout function, never the source texts; validation stages and CLI parsing reach it through the payload, and the shell, views, prose catalog, canvas, and source panel never feed the builder."
+  because  = "D4 reads only the embedded payload records and the layout function, never the source texts; validation stages and CLI parsing reach it through the payload, and the shell, views, prose catalog, canvas, and source panel never feed the builder; theme tokens set only its colors."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
@@ -438,10 +458,10 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_d5_decomposition_tree
   effect   = "none"
-  because  = "D5 reads only payload hierarchy facts and the layout function and uses no navigation preset, source text, shell, view, prose, canvas, or source panel output."
+  because  = "D5 reads only payload hierarchy facts and the layout function and uses no navigation preset, source text, shell, view, prose, canvas, or source panel output; theme tokens set only its colors."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
@@ -459,10 +479,10 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_d6_rtm
   effect   = "none"
-  because  = "The RTM is a table over payload records and verified criteria and uses neither geometry layout, navigation presets, source texts, shell, views, prose, canvas, nor source panel output."
+  because  = "The RTM is a table over payload records and verified criteria and uses neither geometry layout, navigation presets, source texts, shell, views, prose, canvas, nor source panel output; theme tokens set only its colors."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
@@ -480,10 +500,10 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_d9_module_structure
   effect   = "none"
-  because  = "Module containment and contracts are declared facts independent of any context's assessment, and D9 uses no navigation preset, source text, shell, view, prose, canvas, or source panel output."
+  because  = "Module containment and contracts are declared facts independent of any context's assessment, and D9 uses no navigation preset, source text, shell, view, prose, canvas, or source panel output; theme tokens set only its colors."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
@@ -501,10 +521,10 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_d13_measures_tree
   effect   = "none"
-  because  = "Criterion allocation links are declared facts independent of any context's assessment, and D13 uses no navigation preset, source text, shell, view, prose, canvas, or source panel output."
+  because  = "Criterion allocation links are declared facts independent of any context's assessment, and D13 uses no navigation preset, source text, shell, view, prose, canvas, or source panel output; theme tokens set only its colors."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
@@ -522,10 +542,10 @@ influence {
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_d14_module_junction
   effect   = "none"
-  because  = "D14 reads only the payload's junction kinds and records and the layout function and uses no navigation preset, source text, shell, view, prose, canvas, or source panel output."
+  because  = "D14 reads only the payload's junction kinds and records and the layout function and uses no navigation preset, source text, shell, view, prose, canvas, or source panel output; theme tokens set only its colors."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan

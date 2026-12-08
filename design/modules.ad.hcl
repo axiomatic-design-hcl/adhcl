@@ -1,4 +1,4 @@
-# Logical module structure (composite subsystem hierarchy and 27 leaf
+# Logical module structure (composite subsystem hierarchy and 28 leaf
 # realization modules with full architecture-profile contracts) and runtime
 # command flows.
 
@@ -43,7 +43,7 @@ module "diagram_view_subsystem" {
 module "diagram_renderer" {
   alias    = "M3.4"
   within   = module.diagram_subsystem
-  contains = [module.payload_embedding, module.workbench_shell, module.workbench_views, module.systems_subsystem, module.source_panel]
+  contains = [module.payload_embedding, module.workbench_shell, module.workbench_views, module.systems_subsystem, module.source_panel, module.color_theme]
   cites    = [source.diagram_plan, source.workbench_plan]
 }
 
@@ -318,6 +318,20 @@ module "source_panel" {
   cites             = source.workbench_source_and_theme
 }
 
+module "color_theme" {
+  alias             = "M3.4.6"
+  within            = module.diagram_renderer
+  realizes          = [dp.color_theme_switcher]
+  inputs            = ["The saved theme choice in browser storage, the prefers-color-scheme media query, and pointer and keyboard activation of the theme switch."]
+  outputs           = ["The data-theme attribute on the document root, the light or dark token values, the aria-pressed state of the switch, and resolved token colors for SVG drawings."]
+  owns_state        = [state.color_theme_state]
+  dependencies      = [module.payload_embedding, module.workbench_shell]
+  invariants        = ["Both themes define the same tokens, and every text and background token pair that the page uses meets 4.5:1 contrast in each.", "No color literal exists outside the two token sets.", "Printing uses the light tokens."]
+  failure_behavior  = "When browser storage is unavailable, keep the chosen theme for the open page only and follow prefers-color-scheme on the next load."
+  acceptance_checks = [fr.switch_color_theme.criterion.two_readable_themes, scenario.w6_color_theme_switch]
+  cites             = source.workbench_source_and_theme
+}
+
 # ---------------------------------------------------------------------------
 # Realization modules for Systems Engineering primitives and canvas (3 leaf DPs)
 # ---------------------------------------------------------------------------
@@ -512,8 +526,9 @@ flow "diagram_command" {
 flow "workbench_session" {
   owner  = module.diagram_renderer
   input  = "A delivered workbench page opened in a browser with JavaScript enabled."
-  output = "Interactive overview, board, tree, matrix, decisions, risks, six SE diagrams, and the source panel rendered from the embedded payload without network requests."
+  output = "Interactive overview, board, tree, matrix, decisions, risks, six SE diagrams, and the source panel in the light or the dark theme, rendered from the embedded payload without network requests."
   steps = [
+    module.color_theme,
     module.workbench_shell,
     [module.workbench_views, module.se_text, module.se_layouts, module.source_panel],
     [

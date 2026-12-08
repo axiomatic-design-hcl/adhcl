@@ -1,6 +1,6 @@
 # Diagram branch decomposition (Level 2B: FR3.1-FR3.5 / DP3.1-DP3.5; Level 3B:
 # FR3.3.1-FR3.3.4 / DP3.3.1-DP3.3.4 under the payload builder; Level 3C:
-# FR3.4.1-FR3.4.5 / DP3.4.1-DP3.4.5 under the workbench renderer), sibling
+# FR3.4.1-FR3.4.6 / DP3.4.1-DP3.4.6 under the workbench renderer), sibling
 # influence matrices, rejected alternatives, decisions, states, and process
 # variables. The Systems Engineering subsystem (DP3.4.4) lives in systems.ad.hcl.
 #
@@ -58,6 +58,11 @@ state "workbench_view_state" {
 
 state "source_panel_state" {
   description = "Client-side source panel state: open or closed, the shown file, the highlighted start and end lines, and the element that opened the panel."
+  cites       = source.workbench_source_and_theme
+}
+
+state "color_theme_state" {
+  description = "Client-side color theme state: the active theme (light or dark) on the document root, the reader's saved choice in browser storage, and the token values that SVG drawings resolve from the active theme."
   cites       = source.workbench_source_and_theme
 }
 
@@ -139,12 +144,12 @@ fr "render_diagram_html" {
   alias      = "FR3.4"
   parent     = dp.diagram_pipeline
   need       = [need.visual_design_diagram, need.systems_engineering_views]
-  statement  = "Render the payload into one deterministic, self-contained, context-escaped, WCAG 2.2 AA accessible interactive workbench page with inline CSS and an inline generic app script, including a panel that shows the source of a record."
+  statement  = "Render the payload into one deterministic, self-contained, context-escaped, WCAG 2.2 AA accessible interactive workbench page with inline CSS and an inline generic app script, including a panel that shows the source of a record and a light and a dark color theme."
   bounded_by = [constraint.go_native_hcl, constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
   cites      = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 
   criterion "self_contained_escaped_accessible_page" {
-    statement      = "diagram.Render emits identical bytes for identical payload inputs with zero external network assets, context-escaped model text including JSON-in-script escaping, a noscript notice, keyboard-operable navigation, WCAG 2.2 AA reflow at 390 px and 1280 px, and >= 4.5:1 contrast."
+    statement      = "diagram.Render emits identical bytes for identical payload inputs with zero external network assets, context-escaped model text including JSON-in-script escaping, a noscript notice, keyboard-operable navigation, WCAG 2.2 AA reflow at 390 px and 1280 px, and >= 4.5:1 contrast in both color themes."
     metric         = "rendered workbench is byte-deterministic, self-contained, injection-escaped, keyboard operable, and passes 390 px / 1280 px reflow and contrast checks"
     op             = "=="
     value          = true
@@ -208,7 +213,7 @@ dp "diagram_view_builder" {
 dp "embedded_html_renderer" {
   alias          = "DP3.4"
   controls       = [fr.render_diagram_html]
-  responsibility = "Render the payload as one self-contained page: embed the JSON and inline CSS and app script through render.go, and compose the workbench shell, the six workbench views, the Systems Engineering diagram subsystem, and the source panel in the client script."
+  responsibility = "Render the payload as one self-contained page: embed the JSON and inline CSS and app script through render.go, and compose the workbench shell, the six workbench views, the Systems Engineering diagram subsystem, the source panel, and the color theme switch in the client script."
   decision       = "selected"
   reads_state    = [state.model_records_payload, state.context_snapshots, state.navigation_presets]
   bounded_by     = [constraint.go_native_hcl, constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
@@ -894,6 +899,26 @@ fr "show_record_source" {
   }
 }
 
+fr "switch_color_theme" {
+  alias      = "FR3.4.6"
+  parent     = dp.embedded_html_renderer
+  need       = [need.visual_design_diagram]
+  statement  = "Offer a light and a dark color theme through a switch in the top bar, open in the reader's saved choice or else the system color scheme, keep the choice for later pages, and draw every color of the page, the panels, and the SVG diagrams from the active theme."
+  bounded_by = [constraint.self_contained_accessible_html]
+  cites      = source.workbench_source_and_theme
+
+  criterion "two_readable_themes" {
+    statement      = "Both themes define the same color tokens and every text and background token pair that the page uses meets >= 4.5:1 contrast in each theme; the switch changes the theme by pointer and by keyboard and states its state through aria-pressed; the page opens in the saved choice, else in prefers-color-scheme; the client script and stylesheet hold no color outside the two token sets; the PNG export uses the active theme; printing uses the light theme."
+    metric         = "both themes pass the token contrast check, the switch toggles and persists the theme, and no color literal exists outside the token sets"
+    op             = "=="
+    value          = true
+    under          = workload.semantic_changes
+    allocated_from = fr.render_diagram_html.criterion.self_contained_escaped_accessible_page
+    origin         = "proposed"
+    cites          = source.workbench_source_and_theme
+  }
+}
+
 dp "payload_embedder" {
   alias          = "DP3.4.1"
   controls       = [fr.embed_workbench_payload]
@@ -971,6 +996,35 @@ dp "alt_file_links" {
   cites          = source.workbench_source_and_theme
 }
 
+dp "color_theme_switcher" {
+  alias          = "DP3.4.6"
+  controls       = [fr.switch_color_theme]
+  responsibility = "Own the light and dark token sets in workbench.css (:root and, on screen only, :root[data-theme=dark]); at boot set data-theme on the root from the saved choice or matchMedia; toggle, save, and announce the theme from the top-bar switch; resolve SVG colors from the tokens through one tok() lookup; and redraw the active view after a switch."
+  decision       = "selected"
+  owns_state     = [state.color_theme_state]
+  bounded_by     = [constraint.self_contained_accessible_html]
+  holds_if       = [assumption.read_only_downstream]
+  cites          = source.workbench_source_and_theme
+}
+
+dp "alt_invert_filter" {
+  alias          = "DP3.4.6_ALT_INVERT"
+  controls       = [fr.switch_color_theme]
+  responsibility = "Darken the page by applying a CSS invert and hue-rotate filter to the whole document."
+  decision       = "rejected"
+  why            = "Rejected because the filter shifts the semantic hues of the matrix and junction colors, distorts exported PNG files, and gives no contrast guarantee for any text and background pair."
+  cites          = source.workbench_source_and_theme
+}
+
+dp "alt_system_scheme_only" {
+  alias          = "DP3.4.6_ALT_SYSTEM"
+  controls       = [fr.switch_color_theme]
+  responsibility = "Follow only the prefers-color-scheme media query and offer no switch."
+  decision       = "rejected"
+  why            = "Rejected because the reader cannot choose a theme that differs from the system setting, for example to print or to share a screenshot, and the request asks for a switch."
+  cites          = source.workbench_source_and_theme
+}
+
 pv "pv_payload_embedder" {
   alias    = "PV3.4.1"
   realizes = [dp.payload_embedder]
@@ -1035,7 +1089,47 @@ decision "source_display_strategy" {
   }
 }
 
-# Level 3C coupling matrix (FR3.4.1-FR3.4.5 x DP3.4.1-DP3.4.5) -> decoupled: DP3.4.1, DP3.4.2, DP3.4.3, DP3.4.4, DP3.4.5
+pv "pv_color_theme_switcher" {
+  alias    = "PV3.4.6"
+  realizes = [dp.color_theme_switcher]
+  kind     = "js_css_files"
+  address  = "internal/diagram/assets/workbench.js:applyTheme,toggleTheme,tok; internal/diagram/assets/workbench.css (:root tokens, :root[data-theme=dark]); internal/diagram/assets/workbench.html.tmpl (#theme-toggle)"
+  cites    = source.workbench_source_and_theme
+}
+
+decision "color_theme_strategy" {
+  addresses   = [fr.switch_color_theme]
+  context     = context.semantic_changes
+  workload    = workload.semantic_changes
+  horizon     = "v0.3.x offline CLI releases"
+  selected    = "token_sets_with_switch"
+  provisional = true
+  why         = "Two explicit token sets keep the semantic hues and let each text and background pair be checked for contrast, and a saved switch lets the reader override the system setting."
+  cites       = source.workbench_source_and_theme
+
+  candidate "token_sets_with_switch" {
+    dps = [dp.color_theme_switcher]
+    information {
+      basis = "unknown"
+    }
+  }
+
+  candidate "invert_filter" {
+    dps = [dp.alt_invert_filter]
+    information {
+      basis = "unknown"
+    }
+  }
+
+  candidate "system_scheme_only" {
+    dps = [dp.alt_system_scheme_only]
+    information {
+      basis = "unknown"
+    }
+  }
+}
+
+# Level 3C coupling matrix (FR3.4.1-FR3.4.6 x DP3.4.1-DP3.4.6) -> decoupled: DP3.4.1, DP3.4.2, DP3.4.3, DP3.4.4, DP3.4.5, DP3.4.6
 
 influence {
   from             = [dp.payload_embedder]
@@ -1198,7 +1292,7 @@ influence {
 }
 
 influence {
-  from     = [dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem, dp.source_panel]
+  from     = [dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem, dp.source_panel, dp.color_theme_switcher]
   to       = fr.embed_workbench_payload
   effect   = "none"
   because  = "The embedder serializes whatever payload it is given and inlines the script as opaque text, independent of what the client does with it."
@@ -1237,10 +1331,80 @@ influence {
   cites    = source.workbench_plan
 }
 
+influence {
+  from             = [dp.color_theme_switcher]
+  to               = fr.switch_color_theme
+  effect           = "material"
+  mechanism        = "The token sets fix every color and its contrast in each theme, and the switch logic decides which theme is active and whether the choice is kept."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_source_and_theme
+}
+
+influence {
+  from             = [dp.payload_embedder]
+  to               = fr.switch_color_theme
+  effect           = "material"
+  mechanism        = "The document template holds the theme switch in the top bar and the color-scheme declaration, and it inlines the stylesheet that holds the token sets."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_source_and_theme
+}
+
+influence {
+  from             = [dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem, dp.source_panel]
+  to               = fr.switch_color_theme
+  effect           = "material"
+  mechanism        = "Each part chooses the token of every color it draws; one color written as a literal, or one text and background pair with too little contrast, breaks the dark or the light theme. The theme also redraws the active view through the shell's render."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.color_theme_switcher]
+  to       = fr.render_workbench_shell
+  effect   = "none"
+  because  = "A theme switch changes token values only; the rail, routes, palette, inspector, guide, context switcher, export, print, and keys work the same in both themes."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.color_theme_switcher]
+  to       = fr.render_workbench_views
+  effect   = "none"
+  because  = "Token values change only colors, never which facts, filters, counts, or ? cells a view shows."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.color_theme_switcher]
+  to       = fr.build_systems_diagrams
+  effect   = "none"
+  because  = "Token values change only colors, never which boxes, arrows, labels, tabs, or explanations a diagram shows, and the export matches the visible drawing in either theme."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.color_theme_switcher]
+  to       = fr.show_record_source
+  effect   = "none"
+  because  = "Token values change only colors, never which file, text, or lines the source panel shows or how it opens and closes."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
 expect "level3c_workbench_renderer_decoupled" {
   scope          = dp.embedded_html_renderer
   classification = "decoupled"
-  order          = [dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem, dp.source_panel]
+  order          = [dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem, dp.source_panel, dp.color_theme_switcher]
   basis          = "source"
   under          = workload.semantic_changes
   cites          = [source.diagram_plan, source.workbench_plan]
