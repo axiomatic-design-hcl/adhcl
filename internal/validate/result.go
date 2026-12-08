@@ -2,6 +2,7 @@ package validate
 
 import (
 	"github.com/axiomatic-design-hcl/adhcl/internal/assessment"
+	"github.com/axiomatic-design-hcl/adhcl/internal/model"
 	"github.com/axiomatic-design-hcl/adhcl/internal/owners"
 	"github.com/axiomatic-design-hcl/adhcl/internal/result"
 	"github.com/axiomatic-design-hcl/adhcl/internal/selection"
@@ -31,6 +32,8 @@ type Result struct {
 	// Snapshot is nil when the core assessment is blocked.
 	Snapshot   *selection.Snapshot
 	Unresolved []string
+	// Sources holds the core files that were read, as admitted, in selection order.
+	Sources []model.Source
 }
 
 // Failed reports operation failure, independent of process exit conventions.

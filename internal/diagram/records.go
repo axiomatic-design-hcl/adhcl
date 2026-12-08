@@ -40,6 +40,7 @@ type Payload struct {
 	Snapshots          map[string]Snapshot     `json:"snapshots"`
 	Nav                Nav                     `json:"nav"`
 	Guide              Guide                   `json:"guide"`
+	SourceTexts        []SourceText            `json:"source_texts"`
 }
 
 // Header is the common start of every authored record. A criterion or a candidate is nested in
@@ -48,6 +49,7 @@ type Header struct {
 	BlockType string   `json:"block_type,omitempty"`
 	File      string   `json:"file"`
 	Line      int      `json:"line"`
+	EndLine   int      `json:"end_line"`
 	Loc       string   `json:"loc"`
 	ID        string   `json:"id"`
 	Label     string   `json:"label"`
@@ -279,6 +281,9 @@ type InfluenceRecord struct {
 	Under           string   `json:"under,omitempty"`
 	HoldsIf         []string `json:"holds_if,omitempty"`
 	Cites           []string `json:"cites,omitempty"`
+	File            string   `json:"file"`
+	Line            int      `json:"line"`
+	EndLine         int      `json:"end_line"`
 	Loc             string   `json:"loc"`
 }
 
@@ -365,6 +370,7 @@ func (b *builder) header(blockType string, h model.Header) Header {
 		BlockType: blockType,
 		File:      b.relative(h.File),
 		Line:      h.Range.Start.Line,
+		EndLine:   h.Range.End.Line,
 		Loc:       b.location(h.Range),
 		ID:        string(h.ID),
 		Label:     labelOf(h.ID),
@@ -686,6 +692,9 @@ func (b *builder) influenceRecord(influence *model.Influence, from, to model.ID)
 		Under:     refID(influence.Under),
 		HoldsIf:   refIDs(influence.HoldsIf),
 		Cites:     refIDs(influence.Cites),
+		File:      b.relative(influence.File),
+		Line:      influence.Range.Start.Line,
+		EndLine:   influence.Range.End.Line,
 		Loc:       b.location(influence.Range),
 	}
 	if influence.MechanismSource != nil {

@@ -69,6 +69,7 @@ Every authored record below starts with the header fields. The Go type is `Heade
 | `block_type` | string | The block kind: `design`, `source`, `workload`, `assumption`, `context`, `stakeholder`, `need`, `constraint`, `fr`, `dp`, `decision`, `coupling`, `state`, `module`, `flow`, `scenario`, `pv`. | Fixed per record type. |
 | `file` | string | Source file of the block. | `model.Header.File` |
 | `line` | int | Start line of the block. | `Header.Range.Start.Line` |
+| `end_line` | int | Last line of the block, the line of its closing brace. The source panel highlights `line` to `end_line`. | `Header.Range.End.Line` |
 | `loc` | string | `file:line`. Empty when the range has no file. | `location(Header.Range)` (`lists.go`, kept) |
 | `id` | string | Global ID, for example `fr.chapter_grouping`. | `Header.ID` |
 | `label` | string | The label part of the ID. The app turns it into a title with `humanLabel`. | NEW `labelOf(id model.ID)`: the text after the last dot of the ID (`fr.chapter_grouping` gives `chapter_grouping`; a criterion or candidate ID gives its last segment). |
@@ -109,6 +110,7 @@ Criteria, candidates, influences, and couplings follow their own rows. A criteri
 | `snapshots` | object | One snapshot for each operating context, keyed by `unconditional` or by the context ID. | See 2.5 |
 | `nav` | object | Presets that replace the hard-codes of the reference. | See 2.6 |
 | `guide` | object | Meaning and action text of the finding codes, junctions, and classifications. | See 2.7 |
+| `source_texts` | list | One `{file, text}` record for each selected core file, sorted by `file`. `text` is the file as validation admitted it; `file` is the name that the records of that file carry. Manifests and attachments have none. | `validate.Result.Sources`, `(*builder).sourceTexts()` (`sources.go`) |
 
 The Go struct `Payload` lists the keys in the order of this table.
 
@@ -236,6 +238,7 @@ Each core `Influence` record is expanded to one record for each source DP in `In
 | `under` | string | Context or workload the claim holds under. | `*Influence.Under` |
 | `holds_if` | list | Assumption IDs. | `Influence.HoldsIf` |
 | `cites` | list | Source IDs. | `Influence.Cites` |
+| `file`, `line`, `end_line` | string, int, int | Source file and first and last line of the influence block. | `Influence.File`, `Influence.Range` |
 | `loc` | string | `file:line`. | `location(Influence.Range)` |
 | `idx` | int | Position in `influences`. `inactive_influences` has none. | Index at build time. |
 

@@ -160,7 +160,7 @@ func TestPayloadKeysFollowTheContractOrder(t *testing.T) {
 	}
 
 	// Then they follow the order of the contract
-	want := []string{"files", "design", "sources", "workloads", "assumptions", "contexts", "stakeholders", "needs", "constraints", "frs", "dps", "active_fr_ids", "active_dp_ids", "leaf_fr_ids", "leaf_dp_ids", "decisions", "couplings", "states", "modules", "flows", "scenarios", "pvs", "influences", "inactive_influences", "snapshots", "nav", "guide"}
+	want := []string{"files", "design", "sources", "workloads", "assumptions", "contexts", "stakeholders", "needs", "constraints", "frs", "dps", "active_fr_ids", "active_dp_ids", "leaf_fr_ids", "leaf_dp_ids", "decisions", "couplings", "states", "modules", "flows", "scenarios", "pvs", "influences", "inactive_influences", "snapshots", "nav", "guide", "source_texts"}
 	if strings.Join(keys, " ") != strings.Join(want, " ") {
 		t.Errorf("keys = %v\nwant   %v", keys, want)
 	}

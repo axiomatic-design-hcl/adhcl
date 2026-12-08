@@ -29,5 +29,6 @@ func Run(request Request) Result {
 	rep.Candidates = core.candidates
 	rep.Snapshot = core.snapshot
 	rep.Unresolved = unresolvedCauses(core.scopes, ownerResults, findings)
+	rep.Sources = selected.Core
 	return rep
 }

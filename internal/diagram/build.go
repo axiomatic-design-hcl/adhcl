@@ -146,6 +146,7 @@ func Build(runs []Run, active string) (Payload, error) {
 		PVs:          b.pvs(),
 		Snapshots:    snapshots,
 		Guide:        newGuide(),
+		SourceTexts:  b.sourceTexts(),
 	}
 	payload.Influences, payload.InactiveInfluences = b.influences()
 	payload.Nav = b.nav(active, snapshots, contexts, payload.LeafFRIDs)

@@ -631,3 +631,39 @@ func TestReportCarriesRequestVersion(t *testing.T) {
 		t.Errorf("rendered output does not contain version %q", version)
 	}
 }
+
+func TestRunExposesTheAdmittedCoreSourcesOnly(t *testing.T) {
+	// Given a manifest that lists two core files and one attachment
+	dir := t.TempDir()
+	behaviorWriteFiles(t, dir, map[string]string{
+		"a_frs.ad.hcl":  behaviorDesignPart,
+		"z_rest.ad.hcl": behaviorRestPart,
+		"model.ad.project.hcl": `project "p" {
+  language = "requirements_hcl/core/1"
+  core_files = ["a_frs.ad.hcl", "z_rest.ad.hcl"]
+  attachment_files = ["views.ad.ext.hcl"]
+}
+
+extension "html_view" {
+  role = "view"
+  contract = "requirements_hcl/html_view/1"
+}
+`,
+		"views.ad.ext.hcl": "# no attachments\n",
+	})
+
+	// When the manifest is validated
+	rep := validate.Run(validate.Request{Path: filepath.Join(dir, "model.ad.project.hcl"), Profile: "source"})
+
+	// Then the result holds the bytes of exactly the core files, in manifest order
+	want := map[string]string{"a_frs.ad.hcl": behaviorDesignPart, "z_rest.ad.hcl": behaviorRestPart}
+	if len(rep.Sources) != len(want) {
+		t.Fatalf("got %d sources, want %d", len(rep.Sources), len(want))
+	}
+	for i, name := range []string{"a_frs.ad.hcl", "z_rest.ad.hcl"} {
+		source := rep.Sources[i]
+		if filepath.Base(source.Path) != name || string(source.Bytes) != want[name] {
+			t.Errorf("source %d = %s with %d bytes, want %s", i, source.Path, len(source.Bytes), name)
+		}
+	}
+}

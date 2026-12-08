@@ -12,6 +12,7 @@ All notable changes to this project are documented in this file. The format foll
 - The SE Diagrams view has six diagrams on one canvas that you can pan and zoom: Module Junction, Measures Tree, Module Structure, Traceability Matrix, Functional Decomposition, and Requirement Diagram. Each diagram says what it is, how to use it, and who reads it.
 - The page embeds one assessed snapshot for the unconditional design and one for each declared context, and a context switcher selects between them. `--context` selects the snapshot that is active when the page opens. Without `--context`, the page opens on the unconditional snapshot.
 - The page exports the assessed JSON, the requirements traceability matrix as CSV, and the visible diagram as PNG. Printing uses a print stylesheet.
+- The assessed JSON holds the text of each core file as `adhcl` read it (`source_texts`), and each record and influence states the last line of its block (`end_line`).
 
 ### Removed
 
