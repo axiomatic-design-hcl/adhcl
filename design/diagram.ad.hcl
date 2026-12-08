@@ -1,6 +1,6 @@
 # Diagram branch decomposition (Level 2B: FR3.1-FR3.5 / DP3.1-DP3.5; Level 3B:
 # FR3.3.1-FR3.3.4 / DP3.3.1-DP3.3.4 under the payload builder; Level 3C:
-# FR3.4.1-FR3.4.4 / DP3.4.1-DP3.4.4 under the workbench renderer), sibling
+# FR3.4.1-FR3.4.5 / DP3.4.1-DP3.4.5 under the workbench renderer), sibling
 # influence matrices, rejected alternatives, decisions, states, and process
 # variables. The Systems Engineering subsystem (DP3.4.4) lives in systems.ad.hcl.
 #
@@ -54,6 +54,11 @@ state "workbench_shell_state" {
 state "workbench_view_state" {
   description = "Client-side per-view selections: tree branch filter, matrix mode, scope, depth, display and row filter, impact DP, board selection, decision source-file filter, and risk filters."
   cites       = source.workbench_plan
+}
+
+state "source_panel_state" {
+  description = "Client-side source panel state: open or closed, the shown file, the highlighted start and end lines, and the element that opened the panel."
+  cites       = source.workbench_source_and_theme
 }
 
 state "rendered_html_bytes" {
@@ -134,7 +139,7 @@ fr "render_diagram_html" {
   alias      = "FR3.4"
   parent     = dp.diagram_pipeline
   need       = [need.visual_design_diagram, need.systems_engineering_views]
-  statement  = "Render the payload into one deterministic, self-contained, context-escaped, WCAG 2.2 AA accessible interactive workbench page with inline CSS and an inline generic app script."
+  statement  = "Render the payload into one deterministic, self-contained, context-escaped, WCAG 2.2 AA accessible interactive workbench page with inline CSS and an inline generic app script, including a panel that shows the source of a record."
   bounded_by = [constraint.go_native_hcl, constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
   cites      = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 
@@ -203,7 +208,7 @@ dp "diagram_view_builder" {
 dp "embedded_html_renderer" {
   alias          = "DP3.4"
   controls       = [fr.render_diagram_html]
-  responsibility = "Render the payload as one self-contained page: embed the JSON and inline CSS and app script through render.go, and compose the workbench shell, the six workbench views, and the Systems Engineering diagram subsystem in the client script."
+  responsibility = "Render the payload as one self-contained page: embed the JSON and inline CSS and app script through render.go, and compose the workbench shell, the six workbench views, the Systems Engineering diagram subsystem, and the source panel in the client script."
   decision       = "selected"
   reads_state    = [state.model_records_payload, state.context_snapshots, state.navigation_presets]
   bounded_by     = [constraint.go_native_hcl, constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
@@ -869,6 +874,26 @@ fr "build_systems_diagrams" {
   }
 }
 
+fr "show_record_source" {
+  alias      = "FR3.4.5"
+  parent     = dp.embedded_html_renderer
+  need       = [need.visual_design_diagram]
+  statement  = "Show the raw .ad.hcl source in a panel that slides in from the right: the block of an inspected record with its lines highlighted, or any selected core file, from the payload source texts."
+  bounded_by = [constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
+  cites      = source.workbench_source_and_theme
+
+  criterion "record_source_panel" {
+    statement      = "Every inspected record that has a source location offers a source control that opens the panel on its file with exactly its start to end lines highlighted and scrolled into view; a top-bar control opens the panel on any core file; the text equals the payload source text with line numbers; Escape closes the panel before any other surface and returns focus to the opener; the panel makes no network request."
+    metric         = "source panel shows the exact payload text of the chosen file, highlights exactly the record's start to end lines, and closes by keyboard"
+    op             = "=="
+    value          = true
+    under          = workload.semantic_changes
+    allocated_from = fr.render_diagram_html.criterion.self_contained_escaped_accessible_page
+    origin         = "proposed"
+    cites          = source.workbench_source_and_theme
+  }
+}
+
 dp "payload_embedder" {
   alias          = "DP3.4.1"
   controls       = [fr.embed_workbench_payload]
@@ -916,6 +941,36 @@ dp "systems_diagrams_subsystem" {
   cites          = [source.systems_plan, source.workbench_plan]
 }
 
+dp "source_panel" {
+  alias          = "DP3.4.5"
+  controls       = [fr.show_record_source]
+  responsibility = "Own the right slide-out source panel in workbench.js and workbench.css: open it from any element that carries a source file and line range, render the payload text as numbered lines through text nodes only, highlight and scroll to the range, offer a file picker, and close it on Escape in a capturing key listener."
+  decision       = "selected"
+  owns_state     = [state.source_panel_state]
+  reads_state    = [state.embedded_payload_document]
+  bounded_by     = [constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
+  holds_if       = [assumption.read_only_downstream]
+  cites          = source.workbench_source_and_theme
+}
+
+dp "alt_source_view" {
+  alias          = "DP3.4.5_ALT_VIEW"
+  controls       = [fr.show_record_source]
+  responsibility = "Register a Source view in the rail that shows one core file at a time in the main content area."
+  decision       = "rejected"
+  why            = "Rejected because opening the source replaces the view that the reader is inspecting, so the record and its source cannot be read side by side, and a new rail view shifts the number shortcuts of the existing views."
+  cites          = source.workbench_source_and_theme
+}
+
+dp "alt_file_links" {
+  alias          = "DP3.4.5_ALT_LINK"
+  controls       = [fr.show_record_source]
+  responsibility = "Link each record location to its .ad.hcl file on disk and let the browser open that file."
+  decision       = "rejected"
+  why            = "Rejected because the page must stay self-contained and portable: a moved or shared page loses the files, a later edit makes the file differ from the assessed text, and a plain file view cannot highlight the record's lines."
+  cites          = source.workbench_source_and_theme
+}
+
 pv "pv_payload_embedder" {
   alias    = "PV3.4.1"
   realizes = [dp.payload_embedder]
@@ -940,7 +995,47 @@ pv "pv_workbench_views" {
   cites    = [source.workbench_plan]
 }
 
-# Level 3C coupling matrix (FR3.4.1-FR3.4.4 x DP3.4.1-DP3.4.4) -> decoupled: DP3.4.1, DP3.4.2, DP3.4.3, DP3.4.4
+pv "pv_source_panel" {
+  alias    = "PV3.4.5"
+  realizes = [dp.source_panel]
+  kind     = "js_css_files"
+  address  = "internal/diagram/assets/workbench.js:openSource,closeSource,renderSource; internal/diagram/assets/workbench.css (.src-panel); internal/diagram/assets/workbench.html.tmpl (#src-panel)"
+  cites    = source.workbench_source_and_theme
+}
+
+decision "source_display_strategy" {
+  addresses   = [fr.show_record_source]
+  context     = context.semantic_changes
+  workload    = workload.semantic_changes
+  horizon     = "v0.3.x offline CLI releases"
+  selected    = "slide_out_panel"
+  provisional = true
+  why         = "A right slide-out panel over the current view keeps the inspected record and its source visible together, and it reads the embedded source texts, so the page stays self-contained and shows the text that was assessed."
+  cites       = source.workbench_source_and_theme
+
+  candidate "slide_out_panel" {
+    dps = [dp.source_panel]
+    information {
+      basis = "unknown"
+    }
+  }
+
+  candidate "source_view" {
+    dps = [dp.alt_source_view]
+    information {
+      basis = "unknown"
+    }
+  }
+
+  candidate "file_links" {
+    dps = [dp.alt_file_links]
+    information {
+      basis = "unknown"
+    }
+  }
+}
+
+# Level 3C coupling matrix (FR3.4.1-FR3.4.5 x DP3.4.1-DP3.4.5) -> decoupled: DP3.4.1, DP3.4.2, DP3.4.3, DP3.4.4, DP3.4.5
 
 influence {
   from             = [dp.payload_embedder]
@@ -1033,7 +1128,77 @@ influence {
 }
 
 influence {
-  from     = [dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem]
+  from             = [dp.source_panel]
+  to               = fr.show_record_source
+  effect           = "material"
+  mechanism        = "The source panel directly determines which file and lines it shows, how it highlights and scrolls to them, and how it opens and closes."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_source_and_theme
+}
+
+influence {
+  from             = [dp.payload_embedder]
+  to               = fr.show_record_source
+  effect           = "material"
+  mechanism        = "The document template holds the panel element and its top-bar control, and the panel reads the source texts from the parsed payload that the embedder delivers."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_source_and_theme
+}
+
+influence {
+  from             = [dp.workbench_shell]
+  to               = fr.show_record_source
+  effect           = "material"
+  mechanism        = "The inspector of the shell renders the source control of a record with its file and line range, which is how a reader opens the panel on that record."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.workbench_views, dp.systems_diagrams_subsystem]
+  to       = fr.show_record_source
+  effect   = "none"
+  because  = "The views and the SE diagrams open records in the inspector, never the source panel, and the panel reads none of their output or selection state."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.source_panel]
+  to       = fr.render_workbench_shell
+  effect   = "none"
+  because  = "The panel handles its own open, close, and Escape key in its own listeners; the shell's routing, palette, inspector, guide, and context switcher work the same with or without it."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.source_panel]
+  to       = fr.render_workbench_views
+  effect   = "none"
+  because  = "The panel overlays the page and never reads or changes the content, filters, or selection state of the six views."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.source_panel]
+  to       = fr.build_systems_diagrams
+  effect   = "none"
+  because  = "The SE diagram builders and canvas never read the panel, and the panel never changes their drawings."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_source_and_theme
+}
+
+influence {
+  from     = [dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem, dp.source_panel]
   to       = fr.embed_workbench_payload
   effect   = "none"
   because  = "The embedder serializes whatever payload it is given and inlines the script as opaque text, independent of what the client does with it."
@@ -1075,7 +1240,7 @@ influence {
 expect "level3c_workbench_renderer_decoupled" {
   scope          = dp.embedded_html_renderer
   classification = "decoupled"
-  order          = [dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem]
+  order          = [dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem, dp.source_panel]
   basis          = "source"
   under          = workload.semantic_changes
   cites          = [source.diagram_plan, source.workbench_plan]

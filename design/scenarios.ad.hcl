@@ -1,6 +1,6 @@
 # Acceptance, change, and failure scenarios covering every active leaf FR
 # criterion across version, validate (V1-V12), diagram (D1-D15), the workbench
-# shell and views (W1-W3), and the six systems engineering diagrams.
+# shell, views, and source panel (W1-W5), and the six systems engineering diagrams.
 
 # ---------------------------------------------------------------------------
 # Version & Validation scenarios (V1-V12 from docs/axiomatic-design.md)
@@ -382,6 +382,33 @@ scenario "d15_payload_source_texts" {
   steps = [
     "Run diagram.Build on validate.Run results for a core file, a two-file core directory, and a manifest that lists core files and attachments.",
     "Expect one source text per selected core file, sorted by file name, each byte-equal to the file and named like the file field of its records, and no attachment or manifest text.",
+  ]
+  cites = source.workbench_source_and_theme
+}
+
+scenario "w4_record_source_panel" {
+  kind        = "operational"
+  verifies    = [fr.show_record_source.criterion.record_source_panel]
+  under       = workload.semantic_changes
+  description = "W4: Open an inspected record's source and a whole file from the top bar; the panel shows the payload text with the record's lines highlighted and closes by Escape before the inspector."
+  steps = [
+    "Open the generated page in a headless browser, inspect a record, and activate its source control; then open the top-bar source control and pick another file.",
+    "Expect the panel to show the payload text of the file with line numbers, exactly the record's start to end lines highlighted, a first Escape to close only the panel with focus back on the source control, a second Escape to close the inspector, and no network request.",
+  ]
+  cites = source.workbench_source_and_theme
+}
+
+scenario "w5_source_panel_change" {
+  kind              = "change"
+  verifies          = [fr.show_record_source.criterion.record_source_panel]
+  vary              = [dp.source_panel]
+  expect_affected   = [fr.show_record_source]
+  expect_unaffected = [fr.render_workbench_shell, fr.render_workbench_views, fr.embed_workbench_payload, fr.se_diagram_canvas, fr.project_source_texts, fr.project_model_records]
+  under             = workload.semantic_changes
+  description       = "W5: Change how the source panel lays out or highlights lines; only the panel's outcome changes, while the shell, the views, the embedding, the SE canvas, and the payload stay untouched."
+  steps = [
+    "Change the line rendering or highlight rule of the source panel in workbench.js and workbench.css.",
+    "Expect only the source panel checks to need updates, and the shell, view, canvas, and payload tests to pass unchanged.",
   ]
   cites = source.workbench_source_and_theme
 }

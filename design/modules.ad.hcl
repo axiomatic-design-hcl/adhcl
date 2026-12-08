@@ -43,7 +43,7 @@ module "diagram_view_subsystem" {
 module "diagram_renderer" {
   alias    = "M3.4"
   within   = module.diagram_subsystem
-  contains = [module.payload_embedding, module.workbench_shell, module.workbench_views, module.systems_subsystem]
+  contains = [module.payload_embedding, module.workbench_shell, module.workbench_views, module.systems_subsystem, module.source_panel]
   cites    = [source.diagram_plan, source.workbench_plan]
 }
 
@@ -304,6 +304,20 @@ module "workbench_views" {
   cites             = source.workbench_plan
 }
 
+module "source_panel" {
+  alias             = "M3.4.5"
+  within            = module.diagram_renderer
+  realizes          = [dp.source_panel]
+  inputs            = ["Payload source texts, record file and line ranges on source controls, and keyboard and pointer events."]
+  outputs           = ["A right slide-out panel with the numbered text of one core file, the record's lines highlighted and scrolled into view, and a file picker."]
+  owns_state        = [state.source_panel_state]
+  dependencies      = [module.payload_embedding, module.workbench_shell, module.records_projection, module.source_texts]
+  invariants        = ["Source text reaches the page only through text nodes, never as markup.", "The highlighted lines are exactly the start to end lines of the record.", "Escape closes the panel before any other surface and focus returns to the opener."]
+  failure_behavior  = "Show a notice in the panel when the payload has no text for the requested file, and keep the rest of the page working."
+  acceptance_checks = [fr.show_record_source.criterion.record_source_panel, scenario.w4_record_source_panel]
+  cites             = source.workbench_source_and_theme
+}
+
 # ---------------------------------------------------------------------------
 # Realization modules for Systems Engineering primitives and canvas (3 leaf DPs)
 # ---------------------------------------------------------------------------
@@ -498,10 +512,10 @@ flow "diagram_command" {
 flow "workbench_session" {
   owner  = module.diagram_renderer
   input  = "A delivered workbench page opened in a browser with JavaScript enabled."
-  output = "Interactive overview, board, tree, matrix, decisions, risks, and six SE diagrams rendered from the embedded payload without network requests."
+  output = "Interactive overview, board, tree, matrix, decisions, risks, six SE diagrams, and the source panel rendered from the embedded payload without network requests."
   steps = [
     module.workbench_shell,
-    [module.workbench_views, module.se_text, module.se_layouts],
+    [module.workbench_views, module.se_text, module.se_layouts, module.source_panel],
     [
       module.se_d4_requirement,
       module.se_d5_decomposition,
