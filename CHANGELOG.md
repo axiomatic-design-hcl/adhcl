@@ -4,24 +4,20 @@ All notable changes to this project are documented in this file. The format foll
 
 ## Unreleased
 
-### Added
-
-- `adhcl diagram` has a new "Systems engineering" tab. It draws fourteen standard diagrams from the model: domain mapping matrix, design structure matrix, multi-domain matrix, requirement diagram, functional decomposition tree, requirements traceability matrix, verification cross-reference matrix, allocation matrix, module structure diagram, module dependency N² chart, change propagation matrix, trade study table, measures tree, and module junction diagram. Each diagram has an "About this diagram" block that says what it is, how to use it, and who reads it. The guide explains each term.
-- The start tab names the one thing to look at first, for example an unresolved matrix.
-- A matrix with more than 40 rows or columns is split by top-level branch. No row or column is lost.
-
 ### Changed
 
-- A matrix with a design order shows its rows and columns in that order.
-- The trace map draws influence lines only for the selected DP. The impact panel links each record to its home row.
-- Map boxes show the full ID on two lines, and module boxes list the DPs that they realize.
-- A missing value shows one dashed tag with the text inside it.
-- The module junction table on the engineering tab is the text form of the junction diagram. It lists unresolved scopes with `?` and a link to their matrix, and it names the parts of each scope.
+- `adhcl diagram` writes a new page: one self-contained interactive workbench. The page needs JavaScript and shows a notice without it. It has seven views: Overview, Domain Board, Requirements Tree, Design Matrix, SE Diagrams, Decisions, and Risks & Findings. Press `1` to `7` to switch between them.
+- The page has an inspector for each record with a back control, a search over all records (`Ctrl+K`, `⌘K`, or `/`), and a guide (`?`).
+- The Design Matrix view shows the FR-DP matrix of a sibling scope or of the master scope, the coupling-to-FR view, and the DP-to-module view. You can select a DP to see which FRs it affects.
+- The SE Diagrams view has six diagrams on one canvas that you can pan and zoom: Module Junction, Measures Tree, Module Structure, Traceability Matrix, Functional Decomposition, and Requirement Diagram. Each diagram says what it is, how to use it, and who reads it.
+- The page embeds one assessed snapshot for the unconditional design and one for each declared context, and a context switcher selects between them. `--context` selects the snapshot that is active when the page opens. Without `--context`, the page opens on the unconditional snapshot.
+- The page exports the assessed JSON, the requirements traceability matrix as CSV, and the visible diagram as PNG. Printing uses a print stylesheet.
 
-### Fixed
+### Removed
 
-- No tab is wider than the screen at 390 px. Matrix notes sit above the matrix, and wide tables scroll with an edge shadow.
-- Map boxes outside the selected impact keep a text contrast of 4.5:1 or more.
+- The nine reader tabs of the page from v0.2.0: start, business, product, architecture, engineering, trace and impact, risks and evidence, systems engineering, and guide. The seven views replace them. The page no longer shows all tabs in order without JavaScript.
+- The SVG trace map. The impact of a DP is now in the Design Matrix view and in the inspector.
+- The systems engineering diagrams that the page does not keep: the design structure matrix, the multi-domain matrix, the verification cross-reference matrix, the allocation matrix, and the module dependency N² chart. The domain mapping matrix moved into the Design Matrix view, the change propagation matrix moved into its DP impact selection and the inspector, and the trade study table moved into the Decisions view.
 
 ## v0.2.1
 

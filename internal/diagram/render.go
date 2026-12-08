@@ -1,111 +1,46 @@
 package diagram
 
 import (
-	"embed"
-	"fmt"
+	"bytes"
+	_ "embed"
+	"encoding/json"
 	"html/template"
 	"io"
-	"strings"
 )
 
-//go:embed assets/*.tmpl assets/page.css assets/page.js
-var assets embed.FS
+//go:embed assets/workbench.html.tmpl
+var pageSource string
 
-// The functions return template.HTML only for markup that they build from escaped
-// text, so model text cannot inject markup.
-var funcs = template.FuncMap{
-	"wbr":     wbr,
-	"ref":     renderRef,
-	"refs":    func(rs []Ref) template.HTML { return joinRefs(rs, "<br>") },
-	"inline":  func(rs []Ref) template.HTML { return joinRefs(rs, ", ") },
-	"tag":     tag,
-	"gap":     gapTag,
-	"tab":     tabByID,
-	"diagram": diagramInfo,
-	"seTerms": func() []SETerm { return seTerms },
-	"none": func(s string) template.HTML {
-		return template.HTML(`<span class="none">` + template.HTMLEscapeString(s) + `</span>`)
-	},
-	"cls": func(c string) template.HTML {
-		return template.HTML(fmt.Sprintf(`<span class="cls %[1]s">%[1]s</span>`, template.HTMLEscapeString(c)))
-	},
-	"plural":  plural,
-	"label":   func(name string) string { return labels[name] },
-	"meaning": func(code string) string { return codeGuides[code].Meaning },
+//go:embed assets/workbench.css
+var stylesheet string
+
+//go:embed assets/workbench.js
+var appScript string
+
+var pageTemplate = template.Must(template.New("workbench.html.tmpl").Parse(pageSource))
+
+// pageData is the data of the page template. The stylesheet and the script are embedded
+// constants, so they are trusted. Model text reaches the page only through Payload.
+type pageData struct {
+	Title   string
+	CSS     template.CSS
+	Payload template.JS
+	Script  template.JS
 }
 
-var labels = map[string]string{"source": labelSource, "inferred": labelInferred, "tool": labelTool, "derived": labelDerived, "gap": labelGap}
-
-var pageTemplate = template.Must(template.New("page.html.tmpl").Funcs(funcs).ParseFS(assets, "assets/*.tmpl"))
-
-// wbr escapes s and allows a line break after each dot and underscore, so long IDs
-// break at their separators.
-func wbr(s string) template.HTML {
-	escaped := template.HTMLEscapeString(s)
-	escaped = strings.ReplaceAll(escaped, ".", ".<wbr>")
-	escaped = strings.ReplaceAll(escaped, "_", "_<wbr>")
-	return template.HTML(escaped)
-}
-
-func renderRef(r Ref) template.HTML {
-	var sb strings.Builder
-	if r.Anchor {
-		sb.WriteString(`<a class="ref" href="#` + template.HTMLEscapeString(r.ID) + `"><code>` + string(wbr(r.ID)) + `</code></a>`)
-	} else {
-		sb.WriteString(`<code>` + string(wbr(r.ID)) + `</code>`)
-	}
-	if r.Alias != "" {
-		sb.WriteString(` <span class="alias">` + template.HTMLEscapeString(r.Alias) + `</span>`)
-	}
-	return template.HTML(sb.String())
-}
-
-func joinRefs(rs []Ref, sep string) template.HTML {
-	parts := make([]string, 0, len(rs))
-	for _, r := range rs {
-		parts = append(parts, string(renderRef(r)))
-	}
-	return template.HTML(strings.Join(parts, sep))
-}
-
-var tagClass = map[string]string{labelSource: "source", labelInferred: "inferred", labelTool: "tool", labelDerived: "derived", labelGap: "gap"}
-
-func tag(label string) template.HTML {
-	class, ok := tagClass[label]
-	if !ok {
-		class = "source"
-	}
-	return template.HTML(`<span class="tag ` + class + `">` + template.HTMLEscapeString(label) + `</span>`)
-}
-
-// gapTag shows one gap tag around its text. Screen readers also hear the label.
-func gapTag(s string) template.HTML {
-	return template.HTML(`<span class="tag gap say"><span class="sr">` + labelGap + `: </span>` + template.HTMLEscapeString(s) + `</span>`)
-}
-
-// tabByID finds a tab by its ID, so templates do not depend on the tab order.
-func tabByID(tabs []Tab, id string) (Tab, error) {
-	for _, t := range tabs {
-		if t.ID == id {
-			return t, nil
-		}
-	}
-	return Tab{}, fmt.Errorf("diagram: unknown tab %q", id)
-}
-
-// Render writes one self-contained page. Only the fixed, embedded assets are trusted.
-func Render(w io.Writer, page Page) error {
-	css, err := assets.ReadFile("assets/page.css")
+// Render writes one self-contained page. The payload is JSON that json.Marshal has escaped:
+// it writes <, >, &, U+2028, and U+2029 as \u escapes, so the payload cannot end the script
+// element or break the JavaScript parser. The page is written once, after it is complete.
+func Render(w io.Writer, payload Payload) error {
+	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	js, err := assets.ReadFile("assets/page.js")
-	if err != nil {
+	var page bytes.Buffer
+	data := pageData{Title: payload.Nav.Title, CSS: template.CSS(stylesheet), Payload: template.JS(encoded), Script: template.JS(appScript)}
+	if err := pageTemplate.Execute(&page, data); err != nil {
 		return err
 	}
-	return pageTemplate.Execute(w, struct {
-		Page
-		CSS    template.CSS
-		Script template.JS
-	}{page, template.CSS(css), template.JS(js)})
+	_, err = w.Write(page.Bytes())
+	return err
 }

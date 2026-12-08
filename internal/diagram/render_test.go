@@ -2,7 +2,6 @@ package diagram
 
 import (
 	"bytes"
-	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,129 +9,150 @@ import (
 	"github.com/axiomatic-design-hcl/adhcl/internal/validate"
 )
 
-func TestRenderEscapesSourceAndIsDeterministic(t *testing.T) {
-	r := validate.Run(validate.Request{Path: filepath.Join("..", "..", "examples", "architecture.ad.hcl"), Profile: "source"})
-	r.Snapshot.Graph.Core.Needs[0].Statement = `<script>alert("injected")</script>`
-	page, err := Build(r)
-	if err != nil {
+const svgNamespace = "http://www.w3.org/2000/svg"
+
+// scriptHostileModel carries text that would end the payload script element or break
+// the JavaScript parser if it reached the page unescaped.
+const scriptHostileModel = `
+design "escape" {
+  boundary = "A design whose text tries to break out of the page."
+}
+
+source "doc" {
+  title = "Line\u2028break"
+}
+
+need "n" {
+  statement = "</script><script>alert(1)</script>"
+}
+
+fr "x" {
+  need      = [need.n]
+  statement = "X"
+}
+
+dp "x" {
+  controls       = [fr.x]
+  responsibility = "X"
+  decision       = "selected"
+}
+`
+
+func renderPage(t *testing.T, request validate.Request) string {
+	t.Helper()
+	var page bytes.Buffer
+	if err := Render(&page, buildRecordsPayload(t, request)); err != nil {
 		t.Fatal(err)
 	}
-	var a, b bytes.Buffer
-	if err = Render(&a, page); err != nil {
-		t.Fatal(err)
-	}
-	if err = Render(&b, page); err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(a.Bytes(), b.Bytes()) {
-		t.Fatal("render is not deterministic")
-	}
-	if strings.Contains(a.String(), `<script>alert`) || !strings.Contains(a.String(), `&lt;script&gt;`) {
-		t.Fatal("source was not escaped")
+	return page.String()
+}
+
+func selfContainmentRequests() map[string]validate.Request {
+	root := filepath.Join("..", "..")
+	return map[string]validate.Request{
+		"architecture": {Path: filepath.Join(root, "examples", "architecture.ad.hcl"), Profile: "source"},
+		"minimal":      {Path: filepath.Join(root, "examples", "minimal.ad.hcl"), Profile: "source"},
+		"systems":      fixtureRequest("systems.ad.hcl"),
 	}
 }
 
-func TestRenderPresentationContract(t *testing.T) {
-	r := validate.Run(validate.Request{Path: filepath.Join("..", "..", "examples", "architecture.ad.hcl"), Profile: "source"})
-	page, err := Build(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := Render(&out, page); err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		`<section class="panel" id="start">`, `<section class="panel" id="business">`, `<section class="panel" id="product">`,
-		`<section class="panel" id="architecture">`, `<section class="panel" id="engineering">`, `<section class="panel" id="trace">`,
-		`<section class="panel" id="risks">`, `<section class="panel" id="guide">`,
-		`<span class="tag tool">adhcl</span>`,
-		`<span class="tag gap">Not in source</span>`,
-		`id="impact-data" type="application/json"`, `"impacts":`, `"initial":`,
-		`<text class="map-label" x="230" y="20">REQUIREMENTS</text>`,
-		`width="190" height="96"`,
-	} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("rendered page missing %q", want)
-		}
-	}
-	if len(page.Impacts) == 0 {
-		t.Fatal("example has no impacts")
-	}
-	data, err := json.Marshal(page.Impacts[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"DP", "Affected", "Possible", "Needs", "Scenarios", "Modules", "PVs"} {
-		if _, ok := fields[name]; !ok {
-			t.Errorf("impact JSON missing field %q", name)
-		}
-	}
-}
+func TestRenderTwiceGivesIdenticalBytes(t *testing.T) {
+	for name, request := range selfContainmentRequests() {
+		t.Run(name, func(t *testing.T) {
+			// Given one payload
+			payload := buildRecordsPayload(t, request)
 
-func TestRenderUsesTraceMapGeometry(t *testing.T) {
-	r := validate.Run(validate.Request{Path: filepath.Join("..", "..", "examples", "architecture.ad.hcl"), Profile: "source"})
-	page, err := Build(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	page.Map.NodeWidth = 211
-	page.Map.NodeHeight = 103
-	page.Map.Columns[1] = 251
-	page.Map.RuleStart = 251
-	page.Map.RuleEnd = 701
-	page.Map.Rules = []int{42}
-	var out bytes.Buffer
-	if err := Render(&out, page); err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		`width="211" height="103"`,
-		`<text class="map-label" x="251" y="20">REQUIREMENTS</text>`,
-		`<line x1="251" x2="701" y1="42" y2="42"`,
-	} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("rendered page missing %q", want)
-		}
-	}
-}
-
-func TestMapNodesDoNotOverlap(t *testing.T) {
-	r := validate.Run(validate.Request{Path: filepath.Join("..", "..", "examples", "architecture.ad.hcl"), Profile: "source"})
-	p, err := Build(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, a := range p.Map.Nodes {
-		for _, b := range p.Map.Nodes[i+1:] {
-			if a.X == b.X && a.Y < b.Y+96 && b.Y < a.Y+96 {
-				t.Errorf("overlapping nodes %s and %s", a.ID, b.ID)
+			// When it is rendered twice
+			var first, second bytes.Buffer
+			if err := Render(&first, payload); err != nil {
+				t.Fatal(err)
 			}
+			if err := Render(&second, payload); err != nil {
+				t.Fatal(err)
+			}
+
+			// Then both pages have the same bytes
+			if !bytes.Equal(first.Bytes(), second.Bytes()) {
+				t.Fatal("page bytes differ between renders")
+			}
+		})
+	}
+}
+
+func TestRenderedPageHasOnePayloadScriptOneNoscriptAndAContentSecurityPolicy(t *testing.T) {
+	for name, request := range selfContainmentRequests() {
+		t.Run(name, func(t *testing.T) {
+			// Given a rendered page
+			page := renderPage(t, request)
+
+			// When its fixed elements are counted
+			payloadScripts := strings.Count(page, `<script id="model-data"`)
+			noscripts := strings.Count(page, "<noscript")
+
+			// Then it has one payload script, one noscript notice, and a policy that denies every fetch by default
+			if payloadScripts != 1 {
+				t.Errorf("payload scripts = %d, want 1", payloadScripts)
+			}
+			if noscripts != 1 {
+				t.Errorf("noscript elements = %d, want 1", noscripts)
+			}
+			if !strings.Contains(page, `http-equiv="Content-Security-Policy"`) || !strings.Contains(page, "default-src 'none'") {
+				t.Error("page lacks a Content-Security-Policy meta tag with default-src 'none'")
+			}
+		})
+	}
+}
+
+func TestRenderedPageReferencesNothingOutsideItself(t *testing.T) {
+	forbidden := []string{"<link", "@import", "url(http", `src="http`, `href="http`}
+	for name, request := range selfContainmentRequests() {
+		t.Run(name, func(t *testing.T) {
+			// Given a rendered page
+			page := renderPage(t, request)
+
+			// When the page is searched for external references
+			var found []string
+			for _, text := range forbidden {
+				if strings.Contains(page, text) {
+					found = append(found, text)
+				}
+			}
+			remaining := strings.ReplaceAll(page, svgNamespace, "")
+
+			// Then it has none, and the only http:// text is the SVG namespace
+			if len(found) > 0 {
+				t.Errorf("page has external references: %q", found)
+			}
+			if strings.Contains(remaining, "http://") {
+				t.Error("page has http:// text other than the SVG namespace")
+			}
+			if strings.Contains(remaining, "https://") {
+				t.Error("page has https:// text")
+			}
+		})
+	}
+}
+
+func TestRenderEscapesHostileModelText(t *testing.T) {
+	// Given a need statement that ends a script element and a source title with U+2028
+	request := writeRecordsFixture(t, scriptHostileModel)
+
+	// When the page is rendered
+	page := renderPage(t, request)
+
+	// Then the page closes only the script elements of its template, and the payload holds the escapes
+	if got, want := strings.Count(page, "</script"), strings.Count(pageSource, "</script"); got != want {
+		t.Errorf("script end tags = %d, want %d (the template's)", got, want)
+	}
+	if got, want := strings.Count(page, "<script"), strings.Count(pageSource, "<script"); got != want {
+		t.Errorf("script start tags = %d, want %d (the template's)", got, want)
+	}
+	for _, want := range []string{`\u003c/script\u003e\u003cscript\u003ealert(1)`, `\u2028`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks the escaped text %s", want)
 		}
 	}
-}
-
-func TestGapCellRendersOneTag(t *testing.T) {
-	// Given a missing value
-	// When the page renders its gap form
-	got := string(gapTag("None"))
-	// Then one dashed tag holds the text, and screen readers hear the label once
-	if strings.Count(got, `class="tag`) != 1 || !strings.Contains(got, "None</span>") || strings.Count(got, labelGap) != 1 {
-		t.Fatalf("gap form: %s", got)
-	}
-}
-
-func TestLongBoxIDWrapsBeforeItIsCut(t *testing.T) {
-	// Given a module ID longer than one box line
-	id := "module.candidate_selection_registry"
-	// When the box lines are built
-	lines := boxLines(id, "Realizes dp.selection")
-	// Then the ID keeps every character on two lines, above the body text
-	if !lines[0].ID || !lines[1].ID || lines[0].Text+lines[1].Text != id || lines[2].Text != "Realizes dp.selection" {
-		t.Fatalf("box lines: %+v", lines)
+	if strings.ContainsRune(page, '\u2028') {
+		t.Error("page contains a raw U+2028")
 	}
 }

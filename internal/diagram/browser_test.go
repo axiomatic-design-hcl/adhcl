@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,15 +18,68 @@ import (
 	"github.com/axiomatic-design-hcl/adhcl/internal/validate"
 )
 
-// probeScript opens each tab through the page's own routing and records whether the
-// document is wider than the viewport. It then records the text colors of map boxes
-// outside the selected impact, which must stay readable on the dark band.
-const probeScript = `<script>(()=>{const out={wide:[],errors:[],mapText:[]};
-for(const a of document.querySelectorAll(".tabs a")){history.replaceState(null,"",a.hash);window.dispatchEvent(new HashChangeEvent("hashchange"));
- const w=document.documentElement.scrollWidth;if(w>window.innerWidth)out.wide.push(a.hash+" "+w+">"+window.innerWidth);}
-history.replaceState(null,"","#trace");window.dispatchEvent(new HashChangeEvent("hashchange"));
-const map=document.getElementById("map");
-if(map&&map.classList.contains("active")){for(const t of map.querySelectorAll(".node:not(.hit) text")){const s=getComputedStyle(t),g=getComputedStyle(t.closest(".node"));out.mapText.push({fill:s.fill,opacity:Number(s.opacity)*Number(g.opacity)});}}
+// viewHashes are the routes of the workbench views. The probe opens each one through the
+// page's own hash routing.
+var viewHashes = []string{
+	"#overview", "#board", "#tree", "#matrix",
+	"#se/junction", "#se/measures", "#se/modstruct", "#se/rtm", "#se/fdecomp", "#se/reqdiag",
+	"#decisions", "#risks",
+}
+
+// collectorScript runs first in the head. It records script errors, console.error calls, and
+// content-security-policy violations, so that boot errors are seen too.
+const collectorScript = `<script>(()=>{const p=window.__probe={errors:[],violations:[]};
+window.onerror=(message,source,line,column)=>{p.errors.push("onerror: "+message+" at "+line+":"+column);};
+window.addEventListener("unhandledrejection",(e)=>p.errors.push("unhandled rejection: "+e.reason));
+const original=console.error;
+console.error=(...args)=>{p.errors.push("console.error: "+args.map(String).join(" "));original.apply(console,args);};
+document.addEventListener("securitypolicyviolation",(e)=>p.violations.push(e.violatedDirective+" "+e.blockedURI));
+})();</script>`
+
+// probeScript runs after the app has booted. It drives the page the way a reader does and
+// posts what it saw. Every step sits in one try block, so a failure still reports the rest.
+const probeScript = `<script>(()=>{
+const p=window.__probe;
+const out={errors:p.errors,violations:p.violations,views:[],inspect:{found:false,opened:false,closed:false},
+ contexts:[],disabledContexts:0,palette:{opened:false,results:0,closed:false},resources:[]};
+const hashes=%s;
+const root=()=>document.getElementById("view-root");
+const activeContext=()=>{const b=document.querySelector('#ctx-seg [aria-pressed="true"]');return b?b.dataset.setCtx:"";};
+const click=(el)=>el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
+const press=(key,extra)=>document.dispatchEvent(new KeyboardEvent("keydown",Object.assign({key,bubbles:true,cancelable:true},extra||{})));
+const open=(hash)=>{history.replaceState(null,"",hash);window.dispatchEvent(new HashChangeEvent("hashchange"));};
+const clipped=(el)=>{for(let a=el.parentElement;a&&a!==document.body;a=a.parentElement){if(getComputedStyle(a).overflowX!=="visible")return true;}return false;};
+const widest=()=>{let best="",right=window.innerWidth;for(const el of document.querySelectorAll("body *")){const r=el.getBoundingClientRect();
+ if(r.right>right&&!el.closest("#drawer,.modal-backdrop")&&!clipped(el)){right=r.right;best=el.tagName.toLowerCase()+(el.id?"#"+el.id:"")+"."+String(el.getAttribute("class")||"").split(" ").join(".")+" ends at "+Math.round(r.right);}}
+ return best;};
+const visit=(hash)=>{open(hash);const r=root();const width=document.documentElement.scrollWidth;
+ out.views.push({context:activeContext(),hash,filled:r.children.length>0&&r.textContent.trim().length>0,width,limit:window.innerWidth,widest:width>window.innerWidth?widest():""});};
+try{
+ for(const h of hashes)visit(h);
+ for(const h of hashes){open(h);const target=root().querySelector("[data-inspect]");if(!target)continue;
+  out.inspect.found=true;click(target);
+  const drawer=document.getElementById("drawer");
+  out.inspect.opened=drawer.classList.contains("open")&&drawer.getAttribute("aria-hidden")==="false";
+  press("Escape");
+  out.inspect.closed=!drawer.classList.contains("open")&&drawer.getAttribute("aria-hidden")==="true";
+  break;}
+ out.disabledContexts=document.querySelectorAll("#ctx-seg [data-set-ctx]:disabled").length;
+ const keys=[...new Set([...document.querySelectorAll("[data-set-ctx]")].filter((b)=>!b.disabled).map((b)=>b.dataset.setCtx))];
+ for(const k of keys){const b=document.querySelector('[data-set-ctx="'+k+'"]:not(:disabled)');click(b);
+  out.contexts.push({key:k,active:activeContext()===k});
+  for(const h of hashes)visit(h);}
+ press("k",{ctrlKey:true});
+ const modal=document.getElementById("cmd-modal");
+ out.palette.opened=!modal.hidden;
+ const model=JSON.parse(document.getElementById("model-data").textContent);
+ const input=document.getElementById("cmd-input");
+ input.value=model.frs.length?model.frs[0].id:"a";
+ input.dispatchEvent(new Event("input",{bubbles:true}));
+ out.palette.results=document.querySelectorAll("#cmd-results [data-cmd-pick]").length;
+ press("Escape");
+ out.palette.closed=modal.hidden;
+}catch(e){p.errors.push("probe failed: "+e+" "+(e&&e.stack));}
+out.resources=performance.getEntriesByType("resource").map((e)=>e.name).filter((n)=>n!==location.href);
 parent.postMessage(JSON.stringify(out),"*");})();</script>`
 
 // probeFrame loads the page in an iframe of the tested width, because a headless
@@ -36,12 +89,31 @@ const probeFrame = `<!doctype html><body style="margin:0"><iframe src="page.html
 
 var probeOutput = regexp.MustCompile(`(?s)<pre id="probe">(.*?)</pre>`)
 
+type probeView struct {
+	Context string
+	Hash    string
+	Filled  bool
+	Width   int
+	Limit   int
+	Widest  string
+}
+
 type probeResult struct {
-	Wide    []string
-	MapText []struct {
-		Fill    string
-		Opacity float64
+	Errors     []string
+	Violations []string
+	Views      []probeView
+	Inspect    struct{ Found, Opened, Closed bool }
+	Contexts   []struct {
+		Key    string
+		Active bool
 	}
+	DisabledContexts int
+	Palette          struct {
+		Opened  bool
+		Results int
+		Closed  bool
+	}
+	Resources []string
 }
 
 func chromiumPath() string {
@@ -53,50 +125,148 @@ func chromiumPath() string {
 	return ""
 }
 
-// TestPageFitsViewportAndMapTextIsReadable runs a headless browser on the rendered page.
-// It needs Chromium; without one the test is skipped and says so.
-func TestPageFitsViewportAndMapTextIsReadable(t *testing.T) {
+// browserCase is one design with its operating contexts. Contexts are assessed; Blocked
+// contexts have no assessment, so the page lists them as unavailable.
+type browserCase struct {
+	request validate.Request
+	assess  []string
+	blocked []string
+}
+
+func browserCases() []browserCase {
+	root := filepath.Join("..", "..")
+	return []browserCase{
+		{request: validate.Request{Path: filepath.Join(root, "examples", "architecture.ad.hcl"), Profile: "source"}},
+		{request: validate.Request{Path: filepath.Join(root, "examples", "minimal.ad.hcl"), Profile: "source"}},
+		{
+			request: validate.Request{Path: filepath.Join(root, "testdata", "spec", "examples", "requirements_hcl.ad.hcl"), Profile: "source"},
+			assess:  []string{"context.semantic_changes"},
+			blocked: []string{"context.process_failure"},
+		},
+	}
+}
+
+func (c browserCase) runs() []Run {
+	runs := []Run{{Key: unconditionalKey, Result: validate.Run(c.request)}}
+	for _, key := range c.assess {
+		request := c.request
+		request.Context = key
+		runs = append(runs, Run{Key: key, Result: validate.Run(request)})
+	}
+	for _, key := range c.blocked {
+		runs = append(runs, Run{Key: key, Result: validate.Result{}})
+	}
+	return runs
+}
+
+// TestBrowserWorkbenchSmoke runs a headless browser on the rendered page. It needs Chromium;
+// without one the test is skipped and says so.
+func TestBrowserWorkbenchSmoke(t *testing.T) {
 	browser := chromiumPath()
 	if browser == "" {
-		t.Skip("no Chromium on PATH: the layout and contrast checks did not run")
+		t.Skip("no Chromium on PATH: the browser smoke test did not run")
 	}
-	root := filepath.Join("..", "..")
-	for _, request := range []validate.Request{
-		{Path: filepath.Join(root, "examples", "architecture.ad.hcl"), Profile: "source"},
-		{Path: filepath.Join(root, "testdata", "spec", "examples", "requirements_hcl.ad.hcl"), Profile: "source", Candidate: "decision.assessment_contracts.candidate.go_hcl_target", Context: "context.semantic_changes"},
-		{Path: filepath.Join("testdata", "systems.ad.hcl"), Profile: "source"},
-	} {
+	for _, c := range browserCases() {
 		for _, width := range []int{390, 1280} {
-			t.Run(fmt.Sprintf("%s@%d", filepath.Base(request.Path), width), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s@%d", filepath.Base(c.request.Path), width), func(t *testing.T) {
 				// Given a rendered page with the probe appended
-				dir := withProbe(t, buildFixture(t, request))
-				// When a browser loads it at the viewport width
+				payload, err := Build(c.runs(), unconditionalKey)
+				if err != nil {
+					t.Fatal(err)
+				}
+				dir := withProbe(t, payload)
+
+				// When a browser loads it at the viewport width and the probe drives it
 				result := runProbe(t, browser, dir, width)
-				// Then no tab is wider than the viewport, and dimmed map text keeps 4.5:1
-				for _, wide := range result.Wide {
-					t.Errorf("tab wider than the viewport: %s", wide)
-				}
-				if len(result.MapText) == 0 {
-					t.Error("the probe measured no dimmed map text")
-				}
-				for _, text := range result.MapText {
-					if ratio := contrastOnInk(t, text.Fill); text.Opacity < 1 || ratio < 4.5 {
-						t.Errorf("map text %s at opacity %.2f has contrast %.2f", text.Fill, text.Opacity, ratio)
-					}
-				}
+
+				// Then the page ran without errors, rendered every view in every context, and stayed offline
+				assertProbe(t, c, result)
 			})
 		}
 	}
 }
 
-func withProbe(t *testing.T, page Page) string {
+func assertProbe(t *testing.T, c browserCase, result probeResult) {
+	t.Helper()
+	for _, message := range result.Errors {
+		t.Errorf("page error: %s", message)
+	}
+	for _, violation := range result.Violations {
+		t.Errorf("content security policy violation: %s", violation)
+	}
+	for _, resource := range result.Resources {
+		t.Errorf("page requested a resource: %s", resource)
+	}
+	assertViews(t, c, result.Views)
+	if !result.Inspect.Found || !result.Inspect.Opened || !result.Inspect.Closed {
+		t.Errorf("inspector: %+v, want found, opened by click, and closed by Escape", result.Inspect)
+	}
+	assertContexts(t, c, result)
+	if palette := result.Palette; !palette.Opened || palette.Results == 0 || !palette.Closed {
+		t.Errorf("palette: %+v, want opened by Ctrl+K, results for a query, and closed by Escape", palette)
+	}
+}
+
+// assertViews requires that every view hash was visited in every context, with content and
+// without horizontal page overflow.
+func assertViews(t *testing.T, c browserCase, views []probeView) {
+	t.Helper()
+	for _, view := range views {
+		if !view.Filled {
+			t.Errorf("%s in %q has an empty view root", view.Hash, view.Context)
+		}
+		if view.Width > view.Limit {
+			t.Errorf("%s in %q is wider than the viewport: %d > %d (widest element: %s)", view.Hash, view.Context, view.Width, view.Limit, view.Widest)
+		}
+	}
+	// One pass runs before any switch, then one pass follows each enabled context button.
+	wantVisits := len(viewHashes) * (2 + len(c.assess))
+	if len(views) != wantVisits {
+		t.Errorf("visited %d views, want %d", len(views), wantVisits)
+	}
+	for _, hash := range viewHashes {
+		if !slices.ContainsFunc(views, func(v probeView) bool { return v.Hash == hash }) {
+			t.Errorf("view %s was never visited", hash)
+		}
+	}
+}
+
+func assertContexts(t *testing.T, c browserCase, result probeResult) {
+	t.Helper()
+	if want := 1 + len(c.assess); len(result.Contexts) != want {
+		t.Errorf("clicked %d enabled contexts, want %d: %+v", len(result.Contexts), want, result.Contexts)
+	}
+	for _, clicked := range result.Contexts {
+		if !clicked.Active {
+			t.Errorf("clicking %s did not make it the active context", clicked.Key)
+		}
+	}
+	if result.DisabledContexts != len(c.blocked) {
+		t.Errorf("%d disabled context buttons, want %d", result.DisabledContexts, len(c.blocked))
+	}
+}
+
+func withProbe(t *testing.T, payload Payload) string {
 	t.Helper()
 	var out bytes.Buffer
-	if err := Render(&out, page); err != nil {
+	if err := Render(&out, payload); err != nil {
 		t.Fatal(err)
 	}
+	hashes, err := json.Marshal(viewHashes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := out.String()
+	for _, edit := range [][2]string{
+		{"<head>", "<head>" + collectorScript},
+		{"</body>", fmt.Sprintf(probeScript, hashes) + "</body>"},
+	} {
+		if !strings.Contains(content, edit[0]) {
+			t.Fatalf("the page has no %s to attach the probe to", edit[0])
+		}
+		content = strings.Replace(content, edit[0], edit[1], 1)
+	}
 	dir := t.TempDir()
-	content := strings.Replace(out.String(), "</body>", probeScript+"</body>", 1)
 	if err := os.WriteFile(filepath.Join(dir, "page.html"), []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -109,10 +279,10 @@ func runProbe(t *testing.T, browser, dir string, width int) probeResult {
 	if err := os.WriteFile(file, []byte(fmt.Sprintf(probeFrame, width)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	profile := t.TempDir()
-	command := exec.CommandContext(ctx, browser, "--headless=new", "--disable-gpu", "--no-sandbox", "--user-data-dir="+profile, "--window-size=1400,1000", "--virtual-time-budget=3000", "--dump-dom", "file://"+file)
+	command := exec.CommandContext(ctx, browser, "--headless=new", "--disable-gpu", "--no-sandbox", "--user-data-dir="+profile, "--window-size=1400,1000", "--virtual-time-budget=5000", "--dump-dom", "file://"+file)
 	dom, err := command.Output()
 	if err != nil {
 		t.Fatalf("browser failed: %v", err)
@@ -126,33 +296,4 @@ func runProbe(t *testing.T, browser, dir string, width int) probeResult {
 		t.Fatal(err)
 	}
 	return result
-}
-
-var rgbColor = regexp.MustCompile(`rgb\((\d+), (\d+), (\d+)\)`)
-
-// contrastOnInk gives the WCAG contrast ratio of a CSS rgb() color on --ink (#141413).
-func contrastOnInk(t *testing.T, color string) float64 {
-	t.Helper()
-	match := rgbColor.FindStringSubmatch(color)
-	if match == nil {
-		t.Fatalf("unexpected color %q", color)
-	}
-	var channels [3]float64
-	for i := range channels {
-		fmt.Sscan(match[i+1], &channels[i])
-	}
-	text := luminance(channels[0], channels[1], channels[2])
-	ink := luminance(0x14, 0x14, 0x13)
-	return (text + 0.05) / (ink + 0.05)
-}
-
-func luminance(r, g, b float64) float64 {
-	linear := func(c float64) float64 {
-		c /= 255
-		if c <= 0.03928 {
-			return c / 12.92
-		}
-		return math.Pow((c+0.055)/1.055, 2.4)
-	}
-	return 0.2126*linear(r) + 0.7152*linear(g) + 0.0722*linear(b)
 }

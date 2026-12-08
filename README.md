@@ -44,26 +44,46 @@ adhcl -h
 
 `adhcl diagram` uses the same assessment and produces one self-contained HTML page. It writes to stdout by default. Use `-o FILE`, `--output FILE`, or `--output=FILE` to replace a file instead. The output directory must already exist. The command preserves the permissions of an existing file. A new file has permissions `0644`. A blocked assessment writes its report to stderr and leaves an existing output file unchanged.
 
-The page has one tab for each reader: start, business, product, architecture, engineering, trace and impact, risks and evidence, systems engineering, and a guide to the method. Each record has one home row, and every other mention links to it. The tabs need JavaScript. Without JavaScript, the page shows all tabs in order.
+The page is an interactive workbench. It needs JavaScript. Without JavaScript, the page shows only a notice that says so. The page makes no network request, and all of its styles, scripts, and data are inline.
 
-The systems engineering tab draws fourteen standard diagrams from the same model. Each diagram says what it is, how to use it, and who reads it. Four of them extend a view on another tab, and the index links there.
+The workbench has seven views. Press `1` to `7` to open them in this order:
 
-- D1 domain mapping matrix (the master matrix on the architecture tab)
-- D2 design structure matrix
-- D3 multi-domain matrix
-- D4 requirement diagram
-- D5 functional decomposition tree
-- D6 requirements traceability matrix (on the trace tab)
-- D7 verification cross-reference matrix
-- D8 allocation matrix
-- D9 module structure diagram
-- D10 module dependency N² chart
-- D11 change propagation matrix (on the trace tab)
-- D12 trade study table
-- D13 measures tree
-- D14 module junction diagram (on the engineering tab)
+1. Overview
+2. Domain Board
+3. Requirements Tree
+4. Design Matrix
+5. SE Diagrams
+6. Decisions
+7. Risks & Findings
 
-The names describe the form of each diagram. The page is not a SysML model file.
+SE Diagrams draws six systems engineering diagrams from the model, one at a time on a canvas that you can pan and zoom:
+
+- Module Junction
+- Measures Tree
+- Module Structure
+- Traceability Matrix
+- Functional Decomposition
+- Requirement Diagram
+
+Each diagram says what it is, how to use it, and who reads it. The names describe the form of each diagram. The page is not a SysML model file.
+
+Every record has an inspector. Select a record to open its details, and use the back control to return to the previous record. Press `Ctrl+K` (`⌘K` on macOS) or `/` to search records, and press `?` to open the guide. Press `Esc` to close the inspector, the search, or the guide.
+
+The page embeds one assessed snapshot for the unconditional design and one for each declared `context`. Use the operating-context switcher to change the snapshot. `--context REF` selects the snapshot that is active when the page opens. Without `--context`, the page opens on the unconditional snapshot, as `validate` does. The page shows a context that fails assessment as unavailable. If the context that you select with `--context` fails assessment, the command reports it as a blocked assessment.
+
+The workbench has these exports:
+
+- Assessed JSON, the full page data with every snapshot.
+- Requirements traceability matrix as CSV.
+- The visible SE diagram as PNG.
+
+To print the page, use your browser's print command. The page has a print stylesheet.
+
+These diagrams and views from earlier releases are gone:
+
+- The nine reader tabs (start, business, product, architecture, engineering, trace and impact, risks and evidence, systems engineering, and guide) and the SVG trace map. The seven views replace them.
+- The domain mapping matrix is now in the Design Matrix view. The trade study table is now in the Decisions view. The change propagation matrix is now the impact selection in the Design Matrix view and in the inspector.
+- The design structure matrix, the multi-domain matrix, the verification cross-reference matrix, the allocation matrix, and the module dependency N² chart have no replacement.
 
 Use these options with `validate` and `diagram`:
 
@@ -134,7 +154,7 @@ Owners check attachments. adhcl has three built-in owners. The manifest declares
 
 The binding and behavior results stay unknown. adhcl does not receive observations or behavior models. Each attachment for these owners reports the outcome `unknown` with a stated cause and gets an `unavailable_external_input` warning.
 
-A valid `html_view` attachment reports `valid`. The `diagram` command uses a fixed tab order and does not apply the attachment's layout.
+A valid `html_view` attachment reports `valid`. The `diagram` command does not apply the attachment's layout. The workbench has one fixed set of views.
 
 ## Output
 

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:">
+<title>{{.Title}}</title>
+<style>
+{{.CSS}}
+</style>
+</head>
+<body>
+<noscript><div class="noscript-notice">This page needs JavaScript. It draws the design views in the browser. Enable JavaScript, or run <code>adhcl validate</code> for the text report.</div></noscript>
+<div class="app">
+  <aside class="rail" id="rail" aria-label="Primary navigation">
+    <div class="rail-head">
+      <div class="brand-row">
+        <div class="brand-mark" aria-hidden="true">AD</div>
+        <div>
+          <div class="brand-title" id="brand-title"></div>
+          <div class="brand-sub" id="brand-sub"></div>
+        </div>
+      </div>
+      <button type="button" class="search-btn" id="open-cmd">
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
+        <span>Search model…</span>
+        <kbd>⌘K</kbd>
+      </button>
+    </div>
+
+    <nav class="rail-nav" id="rail-nav"></nav>
+
+    <div class="rail-foot">
+      <div class="ctx-box" id="ctx-box">
+        <div class="ctx-box-label">
+          <span>Operating Context</span>
+          <button type="button" id="ctx-info" style="border:0;background:transparent;padding:0;color:var(--accent-ink);font:inherit">Info</button>
+        </div>
+        <div class="ctx-seg" id="ctx-seg" role="group" aria-label="Operating context selector"></div>
+        <div class="ctx-hint" id="ctx-hint"></div>
+      </div>
+      <div class="rail-util">
+        <button type="button" class="rail-util-btn" id="export-json-btn">↓ Export Assessed JSON</button>
+        <button type="button" class="rail-util-btn" id="open-guide">? Axiomatic Design Guide</button>
+        <button type="button" class="rail-util-btn" id="print-btn">⎙ Print Report</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-col">
+    <header class="topbar">
+      <button type="button" class="btn sm menu-btn" id="menu-btn" aria-label="Toggle navigation">☰</button>
+      <div class="crumbs" id="crumbs"><strong>Overview</strong></div>
+      <div class="topbar-right">
+        <button type="button" class="btn sm mobile-search-btn" id="open-cmd-mobile">Search</button>
+        <button type="button" class="pill accent" id="top-ctx-pill"></button>
+        <button type="button" class="btn sm ghost" id="open-guide-top">Legend &amp; Guide</button>
+      </div>
+    </header>
+
+    <main class="content" id="view-root" tabindex="-1"></main>
+  </div>
+</div>
+
+<!-- Right Slide-Over Inspector Drawer -->
+<div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Detail Inspector">
+  <div class="drawer-head">
+    <button type="button" class="btn sm" id="drawer-back" hidden>← Back</button>
+    <strong id="drawer-title" style="font-size:14px">Inspector</strong>
+    <button type="button" class="btn sm ghost" id="drawer-close" style="margin-left:auto" aria-label="Close inspector">Esc ×</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<!-- Command Palette Search Modal -->
+<div class="modal-backdrop" id="cmd-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Search model">
+    <div class="cmd-input-wrap">
+      <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="var(--ink-muted)" stroke-width="1.8"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
+      <input type="search" class="cmd-input" id="cmd-input" placeholder="Search FRs, DPs, needs, decisions, modules, scenarios…">
+      <kbd style="font:11px var(--mono);color:var(--ink-muted);border:1px solid var(--border);border-radius:4px;padding:2px 6px">ESC</kbd>
+    </div>
+    <div class="cmd-results" id="cmd-results"></div>
+  </div>
+</div>
+
+<!-- Axiomatic Design Guide Modal -->
+<div class="modal-backdrop" id="guide-modal" hidden>
+  <div class="modal wide" role="dialog" aria-modal="true" aria-label="Axiomatic Design Guide">
+    <div class="drawer-head">
+      <strong>Axiomatic Software Design &amp; Diagram Legend</strong>
+      <button type="button" class="btn sm ghost" id="close-guide" style="margin-left:auto">Close ×</button>
+    </div>
+    <div class="guide-body">
+      <p style="color:var(--ink-secondary)">This page shows an Axiomatic Design assessment of one model. It has an overview, a domain board, a requirements tree, a design matrix, six systems engineering diagrams, decisions, and risks.</p>
+      <div>
+        <h3 style="margin-bottom:8px">Matrix Symbols</h3>
+        <div class="guide-grid">
+          <div class="d-box"><span class="pill ok">X · Diagonal</span><p style="margin-top:5px;font-size:12.5px;color:var(--ink-secondary)">Paired DP materially controls its target FR.</p></div>
+          <div class="d-box"><span class="pill warn">X · Off-Diagonal</span><p style="margin-top:5px;font-size:12.5px;color:var(--ink-secondary)">Changing this DP affects another FR (decoupled precedence order).</p></div>
+          <div class="d-box"><span class="pill solid-danger">X · Cycle</span><p style="margin-top:5px;font-size:12.5px;color:var(--ink-secondary)">Mutually coupled controls form a feedback cycle.</p></div>
+          <div class="d-box"><span class="pill">· · Justified Zero</span><p style="margin-top:5px;font-size:12.5px;color:var(--ink-secondary)">Explicitly justified absence of material effect under the active context.</p></div>
+          <div class="d-box"><span class="pill unk">? · Unknown</span><p style="margin-top:5px;font-size:12.5px;color:var(--ink-secondary)">No applicable influence claim exists; prevents complete classification.</p></div>
+          <div class="d-box"><span class="pill accent">Junctions (S / C / F)</span><p style="margin-top:5px;font-size:12.5px;color:var(--ink-secondary)"><b>S</b> Summation (independent), <b>C</b> Control (ordered), <b>F</b> Feedback (residual cycle).</p></div>
+        </div>
+      </div>
+      <div>
+        <h3 style="margin-bottom:8px">Keyboard Shortcuts</h3>
+        <div class="d-pills">
+          <span class="pill mono">⌘K / / · Search</span>
+          <span class="pill mono">1–7 · Switch views</span>
+          <span class="pill mono">? · Guide</span>
+          <span class="pill mono">Esc · Close drawer/modal</span>
+        </div>
+      </div>
+      <div id="guide-dynamic" style="display:flex;flex-direction:column;gap:18px"></div>
+    </div>
+  </div>
+</div>
+
+<script id="model-data" type="application/json">{{.Payload}}</script>
+<script>
+{{.Script}}
+</script>
+</body>
+</html>

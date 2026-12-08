@@ -1,45 +1,137 @@
 package diagram
 
-import "github.com/axiomatic-design-hcl/adhcl/internal/assessment"
+import (
+	"slices"
 
-// Tab IDs. The order of tabDefinitions is the order of the tab bar.
-const (
-	tabStart        = "start"
-	tabBusiness     = "business"
-	tabProduct      = "product"
-	tabArchitecture = "architecture"
-	tabEngineering  = "engineering"
-	tabTrace        = "trace"
-	tabRisks        = "risks"
-	tabSystems      = "systems"
-	tabGuide        = "guide"
+	"github.com/axiomatic-design-hcl/adhcl/internal/assessment"
+	"github.com/axiomatic-design-hcl/adhcl/internal/model"
+	"github.com/axiomatic-design-hcl/adhcl/internal/selection"
 )
 
-// Labels say where a claim on the page comes from.
-const (
-	labelSource   = "Source"
-	labelInferred = "Inferred"
-	labelTool     = "adhcl"
-	labelDerived  = "Derived"
-	labelGap      = "Not in source"
-)
-
-// Tab is one reader view of the page.
-type Tab struct {
-	ID, Title, Reader, Question, Kicker, Heading, Lede string
-	Has                                                string // counts for the start card
+// Nav holds what the app needs and cannot read from the records without a hard-coded
+// literal: identity, the operating contexts, and the presets of the views.
+type Nav struct {
+	Title           string       `json:"title"`
+	ToolVersion     string       `json:"tool_version"`
+	Profile         string       `json:"profile"`
+	Candidate       string       `json:"candidate"`
+	DefaultContext  string       `json:"default_context"`
+	Contexts        []NavContext `json:"contexts"`
+	DefaultScope    string       `json:"default_scope"`
+	Branches        []Branch     `json:"branches"`
+	DefaultSingleFR string       `json:"default_single_fr"`
 }
 
-var tabDefinitions = []Tab{
-	{ID: tabStart, Title: "Start"},
-	{ID: tabBusiness, Title: "Business view", Reader: "Business lead", Question: "Whose problem does the product solve, and what limits the solution?", Kicker: "Business view · Customer domain", Heading: "Purpose and scope", Lede: "Who has the problem, what they need, and what limits the solution."},
-	{ID: tabProduct, Title: "Product view", Reader: "Product manager", Question: "What must the product do, and how do we accept it?", Kicker: "Product view · Functional domain", Heading: "Capabilities and acceptance", Lede: "What the product must do, and the conditions that make the result acceptable."},
-	{ID: tabArchitecture, Title: "Architecture view", Reader: "Software architect", Question: "Which design choices control which outcomes, and where do they interfere?", Kicker: "Architecture view · Physical domain", Heading: "Design choices and independence", Lede: "Which design choice controls which outcome, and where the choices interfere."},
-	{ID: tabEngineering, Title: "Engineering view", Reader: "Software engineer", Question: "What do we build, and in which order does it run?", Kicker: "Engineering view · Process domain", Heading: "Components and operating flow", Lede: "What the team builds for each design choice, and in which order it runs."},
-	{ID: tabTrace, Title: "Trace and impact", Reader: "Architect, tester", Question: "If one design choice changes, what else can change?", Kicker: "Trace and impact · All domains", Heading: "Trace map and change impact", Lede: "Follow the links from needs to requirements, design choices, and modules. See what a change can affect."},
-	{ID: tabRisks, Title: "Risks and evidence", Reader: "Program manager", Question: "What is still open, and which proof is missing?", Kicker: "Risks and evidence", Heading: "Open questions and remaining risk", Lede: "What the model does not yet prove, and what a change can break."},
-	{ID: tabSystems, Title: "Systems engineering", Reader: "Systems engineer, tester, reviewer", Question: "Which standard SE diagrams describe this design?", Kicker: "Systems engineering · All domains", Heading: "Systems engineering diagrams", Lede: "Fourteen standard diagrams of systems engineering, drawn from the same model. Each diagram says what it is, how to use it, and who reads it."},
-	{ID: tabGuide, Title: "Guide", Reader: "Every reader", Question: "What do FR, DP, X, and \"decoupled\" mean?", Kicker: "Appendix", Heading: "Guide to Axiomatic Design and this page", Lede: "A short cheat sheet. It explains the terms, the matrix symbols, and the labels on every tab."},
+// NavContext is one entry of the operating-context switcher. ID is empty for the unconditional
+// snapshot. Reason is empty when the context is available.
+type NavContext struct {
+	Key       string `json:"key"`
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	Available bool   `json:"available"`
+	Reason    string `json:"reason"`
+}
+
+// Branch is one top-level branch of the FR tree. FRs are the focus targets of the
+// requirement diagram: the next level under the active DPs of the branch FR, or the branch FR
+// itself when it has none.
+type Branch struct {
+	FR  string   `json:"fr"`
+	FRs []string `json:"frs"`
+}
+
+// nav derives the presets from the active run. The FR and DP sets of a scope do not depend on the
+// operating context, so the active snapshot is enough.
+func (b *builder) nav(active string, snapshots map[string]Snapshot, contexts []NavContext, leafFRs []string) Nav {
+	nav := Nav{
+		Title:          string(b.graph.Design) + " · adhcl workbench",
+		ToolVersion:    b.res.ToolVersion,
+		Profile:        b.res.Profile,
+		Candidate:      b.res.Candidate,
+		DefaultContext: active,
+		Contexts:       contexts,
+		DefaultScope:   defaultScope(snapshots[active]),
+		Branches:       topBranches(b.graph, b.res.Snapshot),
+	}
+	if len(leafFRs) > 0 {
+		nav.DefaultSingleFR = leafFRs[0]
+	}
+	return nav
+}
+
+// defaultScope is the first sibling scope with more than one FR, or the first scope.
+func defaultScope(snapshot Snapshot) string {
+	for _, scope := range snapshot.MatrixOrder {
+		if len(snapshot.Matrices[scope].OrderedFRs) > 1 {
+			return scope
+		}
+	}
+	if len(snapshot.MatrixOrder) > 0 {
+		return snapshot.MatrixOrder[0]
+	}
+	return ""
+}
+
+// topBranches lists the top-level FR branches. With several root FRs, each root is a branch.
+// With one root FR, each FR of the child sibling sets of its active DPs is a branch, but only
+// when that FR has an active child sibling set of its own.
+func topBranches(graph *model.Graph, snapshot *selection.Snapshot) []Branch {
+	set, _ := graph.SiblingSet(graph.Design)
+	branches := []Branch{}
+	if len(set.FRs) != 1 {
+		for _, fr := range set.FRs {
+			branches = append(branches, Branch{FR: string(fr), FRs: nextLevel(graph, snapshot, fr)})
+		}
+		return branches
+	}
+	for _, fr := range activeChildFRs(graph, snapshot, set.FRs[0]) {
+		if children := activeChildFRs(graph, snapshot, fr); len(children) > 0 {
+			branches = append(branches, Branch{FR: string(fr), FRs: modelIDs(children)})
+		}
+	}
+	return branches
+}
+
+// nextLevel lists the FRs under the active DPs of the FR, or the FR itself when it has none.
+func nextLevel(graph *model.Graph, snapshot *selection.Snapshot, fr model.ID) []string {
+	if children := activeChildFRs(graph, snapshot, fr); len(children) > 0 {
+		return modelIDs(children)
+	}
+	return []string{string(fr)}
+}
+
+// activeChildFRs lists the active FRs that the active DPs controlling the FR parent, without repeats.
+func activeChildFRs(graph *model.Graph, snapshot *selection.Snapshot, fr model.ID) []model.ID {
+	var children []model.ID
+	for _, dp := range graph.Controllers[fr] {
+		if !snapshot.ActiveDPs[dp] {
+			continue
+		}
+		for _, child := range graph.Children[dp] {
+			if snapshot.ActiveFRs[child] && !slices.Contains(children, child) {
+				children = append(children, child)
+			}
+		}
+	}
+	return children
+}
+
+// Guide holds the text that explains finding codes, junctions, and classifications.
+type Guide struct {
+	Codes           map[string]CodeGuide                 `json:"codes"`
+	Junctions       map[string]string                    `json:"junctions"`
+	Classifications map[assessment.Classification]string `json:"classifications"`
+}
+
+// newGuide builds the guide. The tier of each code comes from findingTier, so that the
+// page and the snapshots agree.
+func newGuide() Guide {
+	codes := make(map[string]CodeGuide, len(codeGuides))
+	for code, guide := range codeGuides {
+		guide.Tier = findingTier(code)
+		codes[code] = guide
+	}
+	return Guide{Codes: codes, Junctions: junctionMeaning, Classifications: classificationMeaning}
 }
 
 // classificationMeaning tells the team what a matrix classification means for its work.
@@ -57,10 +149,16 @@ var junctionMeaning = map[string]string{
 	"F": "F (feedback): the modules adjust each other, so the work can repeat.",
 }
 
-// CodeGuide explains one finding code.
-type CodeGuide struct{ Code, Meaning, Action string }
+// CodeGuide explains one finding code. Bulk marks a code that counts many rows with no single
+// artifact to add, so the risk badge does not count it.
+type CodeGuide struct {
+	Meaning string `json:"meaning"`
+	Action  string `json:"action"`
+	Tier    string `json:"tier"`
+	Bulk    bool   `json:"bulk"`
+}
 
-// codeGuides holds a plain meaning and an action for every diagnostic code.
+// codeGuides holds a plain meaning and an action for every diagnostic code. The tier is set by newGuide.
 var codeGuides = map[string]CodeGuide{
 	"input_failure":                {Meaning: "The tool cannot read an input file, or the file is outside the allowed set.", Action: "Make sure that the path exists and that each file ends in .ad.hcl."},
 	"invalid_syntax":               {Meaning: "A file is not valid HCL, or an expression is not allowed.", Action: "Correct the syntax at the location."},
@@ -75,11 +173,11 @@ var codeGuides = map[string]CodeGuide{
 	"redundant_control":            {Meaning: "A DP has no FR of its own in the pairing.", Action: "Remove the extra DP or pair it with an FR."},
 	"ineffective_control":          {Meaning: "A DP has no effect on the FR that it controls.", Action: "Choose a DP that changes its FR."},
 	"conflicting_ownership":        {Meaning: "Two leaf DPs own the same state, or two modules realize the same DP.", Action: "Give each state and each DP one owner."},
-	"incomplete_criterion":         {Meaning: "A requirement or criterion has no metric, operator, and value. Nobody can test it with a number.", Action: "Add a metric, an operator, a value, and a unit."},
+	"incomplete_criterion":         {Meaning: "A requirement or criterion has no metric, operator, and value. Nobody can test it with a number.", Action: "Add a metric, an operator, a value, and a unit.", Bulk: true},
 	"incomplete_module_contract":   {Meaning: "A leaf DP has no module, or its module contract is incomplete, for example no inputs.", Action: "Add the module or the missing contract fields."},
 	"missing_leaf_scenario":        {Meaning: "A leaf requirement has no scenario with steps that tests its criteria.", Action: "Add a scenario that verifies the criteria of the leaf."},
 	"incomplete_feedback_contract": {Meaning: "A coupled scope repeats work without a complete coupling record.", Action: "Add the iteration bound, convergence, stopping rule, and failure behavior."},
-	"unresolved_refinement":        {Meaning: "A parent-level effect has no matching effects between the child FRs and child DPs.", Action: "Declare the child-level effects that explain the parent effect."},
+	"unresolved_refinement":        {Meaning: "A parent-level effect has no matching effects between the child FRs and child DPs.", Action: "Declare the child-level effects that explain the parent effect.", Bulk: true},
 	"unresolved_applicability":     {Meaning: "A condition or a rejected assumption leaves a required link unknown.", Action: "Resolve the condition or review the assumption."},
 	"unresolved_influence":         {Meaning: "A matrix has cells with no declared effect, so the tool cannot classify it.", Action: "Declare the effect (material or none) for each ? cell."},
 	"shared_resource_review_gap":   {Meaning: "DPs share state, a resource, or a PV, and the model does not assess the effect.", Action: "Declare the effect between the DPs that share the item."},
@@ -97,12 +195,4 @@ var codeGuides = map[string]CodeGuide{
 	"behavior_target_missing":      {Meaning: "A behavior revision does not have the required target.", Action: "Add the target to the behavior model."},
 	"unavailable_external_input":   {Meaning: "Required observation data or a behavior revision is not available.", Action: "Supply the external input."},
 	"render_failure":               {Meaning: "The tool cannot render or write the report.", Action: "Make sure that the output path is writable."},
-}
-
-// openItemCodes are the finding codes that the open-items table counts, with the row text.
-var openItemCodes = []struct{ Code, Text, Target string }{
-	{"incomplete_criterion", "Requirements and criteria that nobody can measure", "p-criteria"},
-	{"missing_leaf_scenario", "Leaf requirements without a scenario", "p-scenarios"},
-	{"support_gap", "Claims without reviewed support", "findings"},
-	{"incomplete_module_contract", "Leaf DPs without a complete module contract", "e-modules"},
 }
