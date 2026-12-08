@@ -23,6 +23,19 @@
     }
   }
 
+  // Theme tokens. Every color of the page is a CSS custom property of workbench.css. SVG presentation
+  // attributes do not read custom properties in every browser, so drawings resolve the token value
+  // when they are built.
+  const TOKEN_VALUES = new Map();
+  function tok(name) {
+    let value = TOKEN_VALUES.get(name);
+    if (value === undefined) {
+      value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      TOKEN_VALUES.set(name, value);
+    }
+    return value;
+  }
+
   // -------------------------------------------------------------------------
   // 1. O(1) Entity & Relationship Indexes
   // -------------------------------------------------------------------------
@@ -425,7 +438,7 @@
     const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     bg.setAttribute("x", String(-pad)); bg.setAttribute("y", String(-pad));
     bg.setAttribute("width", String(w)); bg.setAttribute("height", String(h));
-    bg.setAttribute("fill", "#FFFFFF");
+    bg.setAttribute("fill", tok("--surface"));
     clone.appendChild(bg);
     const defs = c.svgEl.querySelector("defs");
     if (defs) clone.appendChild(defs.cloneNode(true));
@@ -442,7 +455,7 @@
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
       const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#FFFFFF";
+      ctx.fillStyle = tok("--surface");
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.scale(scale, scale);
       ctx.drawImage(img, 0, 0);
@@ -560,7 +573,7 @@
         // Connect to children (look up placed children by ref)
         for (const k of kids) {
           const kr = nodes.find((n) => n._ref === k);
-          if (kr) edges.push({ from: rec, to: kr, label: k.edgeLabel || "", dashed: !!k.edgeDashed, color: k.edgeColor || "#94A3B8" });
+          if (kr) edges.push({ from: rec, to: kr, label: k.edgeLabel || "", dashed: !!k.edgeDashed, color: k.edgeColor || tok("--edge") });
         }
       }
       rec._ref = node;
@@ -593,7 +606,7 @@
       const rec = { ...node, x, y, w, h, cx: x + w / 2, cy: y + h / 2 };
       nodes.push(rec);
       for (const kr of placedKids) {
-        edges.push({ from: rec, to: kr, label: kr.edgeLabel || "", dashed: !!kr.edgeDashed, color: kr.edgeColor || "#64748B" });
+        edges.push({ from: rec, to: kr, label: kr.edgeLabel || "", dashed: !!kr.edgeDashed, color: kr.edgeColor || tok("--edge-strong") });
       }
       return rec;
     }
@@ -627,11 +640,11 @@
 
     const nodeEls = nodes.map((n) => {
       const isHi = highlightId && n.inspectId === highlightId;
-      const stroke = isHi ? "#2563EB" : (n.stroke || "#93C5FD");
+      const stroke = isHi ? tok("--accent-solid") : (n.stroke || tok("--accent-border"));
       const sw = isHi ? 2.6 : (n.strokeWidth || 1.4);
-      const fill = n.fill || "#DBEAFE";
-      const ink = n.ink || "#1E3A8A";
-      const subInk = n.subInk || "#475569";
+      const fill = n.fill || tok("--accent-bg");
+      const ink = n.ink || tok("--accent-ink-strong");
+      const subInk = n.subInk || tok("--ink-slate");
 
       if (n.shape === "circle") {
         // Junction node: the circle sits at the left of the node box, the caption fills the free space to its right.
@@ -657,7 +670,7 @@
         </g>`;
     }).join("");
 
-    const miniNodes = nodes.map((n) => `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="3" fill="${n.fill || "#DBEAFE"}" stroke="${n.stroke || "#93C5FD"}" stroke-width="2"/>`).join("");
+    const miniNodes = nodes.map((n) => `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="3" fill="${n.fill || tok("--accent-bg")}" stroke="${n.stroke || tok("--accent-border")}" stroke-width="2"/>`).join("");
 
     return {
       width, height,
@@ -690,7 +703,7 @@
           <svg class="main-svg" id="cv-svg" role="img" aria-label="${esc(title)}">
             <defs>
               <marker id="cv-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748B"/>
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="${tok("--edge-strong")}"/>
               </marker>
             </defs>
             <g id="cv-g">${svgContent.mainInner}</g>
@@ -864,7 +877,7 @@
             <span><span class="dot ok"></span> Diagonal X</span>
             <span><span class="dot danger"></span> Cycle X</span>
             <span><span class="dot warn"></span> Off-diag X</span>
-            <span><span class="dot" style="background:#E5E7EB"></span> Zero (0)</span>
+            <span><span class="dot" style="background:var(--border)"></span> Zero (0)</span>
             <span><span class="dot unk"></span> Unknown (?)</span>
           </div>
         </div>
@@ -1097,12 +1110,12 @@
         root: {
           title: `${brand().title} Needs`,
           kicker: `${DATA.stakeholders.length} Stakeholders · ${DATA.needs.length} Needs`,
-          fill: "#111827", stroke: "#111827", ink: "#FFFFFF", kickerInk: "#9CA3AF", w: 230, h: 56,
+          fill: tok("--ink"), stroke: tok("--ink"), ink: tok("--on-ink"), kickerInk: tok("--on-ink-muted"), w: 230, h: 56,
           children: DATA.stakeholders.map((st) => ({
             inspectId: st.id,
             kicker: "STAKEHOLDER",
             title: humanLabel(st.label),
-            fill: "#EFF6FF", stroke: "#93C5FD", ink: "#1E3A8A", w: 220, h: 56,
+            fill: tok("--accent-bg-soft"), stroke: tok("--accent-border"), ink: tok("--accent-ink-strong"), w: 220, h: 56,
             children: DATA.needs.filter((n) => n.stakeholder === st.id).map((n) => {
               const frs = DIRECT_NEED_TO_FRS.get(n.id) || [];
               return {
@@ -1110,7 +1123,7 @@
                 kicker: `${frs.length} direct FR${frs.length !== 1 ? "s" : ""}`,
                 title: humanLabel(n.label),
                 lines: [{ text: n.statement }],
-                fill: "#FFFFFF", stroke: "#CBD5E1", ink: "#111827", w: 260, h: 68,
+                fill: tok("--surface"), stroke: tok("--border-strong"), ink: tok("--ink"), w: 260, h: 68,
               };
             }),
           })),
@@ -1125,19 +1138,19 @@
         root: {
           title: "Logical Modules",
           kicker: `${DATA.modules.length} Modules · ${DATA.states.length} States`,
-          fill: "#111827", stroke: "#111827", ink: "#FFFFFF", kickerInk: "#9CA3AF", w: 220, h: 56,
+          fill: tok("--ink"), stroke: tok("--ink"), ink: tok("--on-ink"), kickerInk: tok("--on-ink-muted"), w: 220, h: 56,
           children: DATA.modules.map((m) => ({
             inspectId: m.id,
             kicker: "owns_state" in m ? `STATE: ${(m.owns_state || []).map((x) => x.replace("state.", "")).join(", ") || "none"}` : "OWNS_STATE OMITTED",
-            kickerInk: "owns_state" in m ? "#475569" : "#B45309",
+            kickerInk: "owns_state" in m ? tok("--ink-slate") : tok("--warn-ink-mid"),
             title: humanLabel(m.label),
             lines: [{ text: `Realizes ${m.realizes.length} DP(s) · ${(m.dependencies || []).length} dep(s)` }],
-            fill: "owns_state" in m ? "#FFFFFF" : "#FFFBEB",
-            stroke: "owns_state" in m ? "#94A3B8" : "#D97706",
-            ink: "#111827", w: 250, h: 66,
+            fill: "owns_state" in m ? tok("--surface") : tok("--warn-bg-soft"),
+            stroke: "owns_state" in m ? tok("--edge") : tok("--warn-solid"),
+            ink: tok("--ink"), w: 250, h: 66,
             children: state.treeShowParams ? m.realizes.map((did) => {
               const d = BY_ID[did];
-              return { inspectId: did, kicker: shortAlias(d) || "DP", title: humanLabel(d.label), fill: "#DCFCE7", stroke: "#86EFAC", ink: "#14532D", w: 220, h: 52 };
+              return { inspectId: did, kicker: shortAlias(d) || "DP", title: humanLabel(d.label), fill: tok("--ok-bg"), stroke: tok("--ok-border"), ink: tok("--ok-ink"), w: 220, h: 52 };
             }) : [],
           })),
         },
@@ -1155,13 +1168,13 @@
       const lines = [];
       if (isDpMode && dp) {
         lines.push({ text: dp.responsibility });
-        if (state.treeShowParams) lines.push({ text: `Controls ${shortAlias(f) || f.label}: ${f.statement}`, color: "#1E40AF" });
+        if (state.treeShowParams) lines.push({ text: `Controls ${shortAlias(f) || f.label}: ${f.statement}`, color: tok("--accent-ink") });
       } else {
         lines.push({ text: f.statement });
-        if (state.treeShowParams && dp) lines.push({ text: `DP → ${shortAlias(dp) || ""} ${humanLabel(dp.label)}`, color: "#15803D", mono: true });
+        if (state.treeShowParams && dp) lines.push({ text: `DP → ${shortAlias(dp) || ""} ${humanLabel(dp.label)}`, color: tok("--ok-ink-mid"), mono: true });
       }
       if (state.treeShowCriteria && (f.criteria || []).length) {
-        lines.push({ text: `Criteria (${f.criteria.length}): ${f.criteria.map((c) => humanLabel(c.label)).join(", ")}`, color: uncov ? "#B91C1C" : "#6B7280" });
+        lines.push({ text: `Criteria (${f.criteria.length}): ${f.criteria.map((c) => humanLabel(c.label)).join(", ")}`, color: uncov ? tok("--danger-ink-mid") : tok("--ink-muted") });
       }
       const h = 42 + lines.length * 15;
       return {
@@ -1169,13 +1182,13 @@
         kicker: isDpMode && dp
           ? `${shortAlias(dp) || "DP"}${inCyc ? " · CYCLE" : ""}`
           : `${shortAlias(f) || "FR"}${inCyc ? " · CYCLE" : ""}${uncov ? " · UNVERIFIED" : ""}`,
-        kickerInk: inCyc || uncov ? "#B91C1C" : (isDpMode ? "#15803D" : "#1E40AF"),
+        kickerInk: inCyc || uncov ? tok("--danger-ink-mid") : (isDpMode ? tok("--ok-ink-mid") : tok("--accent-ink")),
         title: isDpMode && dp ? humanLabel(dp.label) : humanLabel(f.label),
         lines,
-        fill: inCyc ? "#FEF2F2" : (isDpMode ? "#F0FDF4" : "#EFF6FF"),
-        stroke: inCyc ? "#DC2626" : (isDpMode ? "#86EFAC" : "#93C5FD"),
+        fill: inCyc ? tok("--danger-bg-soft") : (isDpMode ? tok("--ok-bg-soft") : tok("--accent-bg-soft")),
+        stroke: inCyc ? tok("--danger-solid") : (isDpMode ? tok("--ok-border") : tok("--accent-border")),
         strokeWidth: inCyc ? 2 : 1.4,
-        ink: inCyc ? "#991B1B" : (isDpMode ? "#14532D" : "#1E3A8A"),
+        ink: inCyc ? tok("--danger-ink") : (isDpMode ? tok("--ok-ink") : tok("--accent-ink-strong")),
         w: state.treeShowParams || state.treeShowCriteria ? 286 : 250,
         h,
         children: kids.map(buildFrNode),
@@ -1187,7 +1200,7 @@
     if (state.treeBranch !== "all" && BY_ID[state.treeBranch]) {
       treeRoot = buildFrNode(BY_ID[state.treeBranch]);
     } else if (!rootFrs.length) {
-      treeRoot = { title: brand().title, kicker: "NO FUNCTIONAL REQUIREMENTS", fill: "#111827", stroke: "#111827", ink: "#FFFFFF", kickerInk: "#9CA3AF", w: 250, h: 52, children: [] };
+      treeRoot = { title: brand().title, kicker: "NO FUNCTIONAL REQUIREMENTS", fill: tok("--ink"), stroke: tok("--ink"), ink: tok("--on-ink"), kickerInk: tok("--on-ink-muted"), w: 250, h: 52, children: [] };
     } else {
       treeRoot = rootFrs.length === 1 ? buildFrNode(rootFrs[0]) : { title: "Functional Requirements", children: rootFrs.map(buildFrNode) };
     }
@@ -1504,7 +1517,7 @@
       ${seqHtml}
 
       <div class="hover-ribbon" id="mx-ribbon" aria-live="polite">
-        <span class="pill solid-dark" style="border-color:rgba(255,255,255,0.2)">Hover / Click a cell</span>
+        <span class="pill solid-dark" style="border-color:var(--on-ink-line)">Hover / Click a cell</span>
         <span class="hr-muted">Move over any matrix cell to preview its exact causal mechanism or zero justification inline.</span>
       </div>
 
@@ -1538,9 +1551,9 @@
   function buildJunctionDiagram() {
     const s = snap();
     const jStyle = {
-      S: { fill: "#DCFCE7", stroke: "#16A34A", ink: "#14532D", label: "S · Summation" },
-      C: { fill: "#FEF3C7", stroke: "#D97706", ink: "#78350F", label: "C · Control" },
-      F: { fill: "#FEE2E2", stroke: "#DC2626", ink: "#991B1B", label: "F · Feedback" },
+      S: { fill: tok("--ok-bg"), stroke: tok("--ok-solid"), ink: tok("--ok-ink"), label: "S · Summation" },
+      C: { fill: tok("--warn-bg"), stroke: tok("--warn-solid"), ink: tok("--warn-ink"), label: "C · Control" },
+      F: { fill: tok("--danger-bg"), stroke: tok("--danger-solid"), ink: tok("--danger-ink"), label: "F · Feedback" },
     };
 
     function buildScopeNode(scopeId) {
@@ -1555,7 +1568,7 @@
             inspectId: did,
             kicker: `${shortAlias(dp) || "DP"} · COMPOSITE`,
             title: humanLabel(dp.label),
-            fill: "#EFF6FF", stroke: "#93C5FD", ink: "#1E3A8A", w: 210, h: 52,
+            fill: tok("--accent-bg-soft"), stroke: tok("--accent-border"), ink: tok("--accent-ink-strong"), w: 210, h: 52,
             children: [buildScopeNode(did)],
           };
         }
@@ -1565,17 +1578,17 @@
             inspectId: mods[0].id,
             kicker: `${shortAlias(dp) || "DP"} → MODULE`,
             title: humanLabel(mods[0].label),
-            lines: [{ text: humanLabel(dp.label), color: "#475569" }],
-            fill: "#FFFFFF", stroke: "#111827", ink: "#111827", w: 220, h: 58,
+            lines: [{ text: humanLabel(dp.label), color: tok("--ink-slate") }],
+            fill: tok("--surface"), stroke: tok("--ink"), ink: tok("--ink"), w: 220, h: 58,
           };
         }
         return {
           inspectId: did,
           kicker: `${shortAlias(dp) || "DP"} · UNMAPPED LEAF`,
-          kickerInk: "#B45309",
+          kickerInk: tok("--warn-ink-mid"),
           title: humanLabel(dp.label),
-          lines: [{ text: "No realization module declared", color: "#92400E" }],
-          fill: "#FFFBEB", stroke: "#D97706", dashed: true, ink: "#78350F", w: 220, h: 58,
+          lines: [{ text: "No realization module declared", color: tok("--warn-ink-strong") }],
+          fill: tok("--warn-bg-soft"), stroke: tok("--warn-solid"), dashed: true, ink: tok("--warn-ink"), w: 220, h: 58,
         };
       });
 
@@ -1591,7 +1604,7 @@
       };
     }
 
-    const root = buildScopeNode(DATA.design.id) || { title: "No matrix scope", fill: "#F3F4F6", stroke: "#94A3B8", ink: "#374151", w: 220, h: 52, children: [] };
+    const root = buildScopeNode(DATA.design.id) || { title: "No matrix scope", fill: tok("--surface-subtle"), stroke: tok("--edge"), ink: tok("--ink-secondary"), w: 220, h: 52, children: [] };
     return layoutTree(root, { orient: state.seOrient, nodeW: 220, nodeH: 58, gapX: 60, gapY: 16 });
   }
 
@@ -1599,7 +1612,7 @@
   function branchRoot(rootFrs, walk) {
     if (rootFrs.length === 1) return walk(rootFrs[0]);
     const kids = rootFrs.map(walk).filter(Boolean);
-    return { title: brand().title, kicker: kids.length ? `${kids.length} ROOT FRS` : "NO REQUIREMENTS", fill: "#111827", stroke: "#111827", ink: "#FFFFFF", kickerInk: "#9CA3AF", w: 240, h: 52, children: kids };
+    return { title: brand().title, kicker: kids.length ? `${kids.length} ROOT FRS` : "NO REQUIREMENTS", fill: tok("--ink"), stroke: tok("--ink"), ink: tok("--on-ink"), kickerInk: tok("--on-ink-muted"), w: 240, h: 52, children: kids };
   }
 
   // FRs paired with the DPs of the first known cycle of the first matrix that has one.
@@ -1652,13 +1665,13 @@
         return {
           inspectId: c.id,
           kicker: ok ? `${c.predicate ? "MEASURABLE" : "QUALITATIVE"} · ${scs.length} SCENARIO${scs.length !== 1 ? "S" : ""}` : "UNVERIFIED · 0 SCENARIOS",
-          kickerInk: ok ? "#15803D" : "#B91C1C",
+          kickerInk: ok ? tok("--ok-ink-mid") : tok("--danger-ink-mid"),
           title: humanLabel(c.label),
           lines: [{ text: c.statement || "" }],
-          fill: ok ? "#F0FDF4" : "#FEF2F2",
-          stroke: ok ? "#86EFAC" : "#DC2626",
+          fill: ok ? tok("--ok-bg-soft") : tok("--danger-bg-soft"),
+          stroke: ok ? tok("--ok-border") : tok("--danger-solid"),
           strokeWidth: ok ? 1.3 : 2,
-          ink: ok ? "#14532D" : "#991B1B",
+          ink: ok ? tok("--ok-ink") : tok("--danger-ink"),
           w: 270, h: 62,
         };
       });
@@ -1669,11 +1682,11 @@
         inspectId: f.id,
         kicker: `${shortAlias(f) || "FR"} · ${(f.criteria || []).length} measure${(f.criteria || []).length !== 1 ? "s" : ""}`,
         title: humanLabel(f.label),
-        fill: "#EFF6FF", stroke: "#93C5FD", ink: "#1E3A8A", w: 230, h: 50,
+        fill: tok("--accent-bg-soft"), stroke: tok("--accent-border"), ink: tok("--accent-ink-strong"), w: 230, h: 50,
         children: kids,
       };
     }
-    const built = branchRoot(FR_CHILDREN_BY_PARENT.get(DATA.design.id) || [], walkFr) || { title: "No uncovered measures", fill: "#F0FDF4", stroke: "#86EFAC", ink: "#14532D", w: 240, h: 52, children: [] };
+    const built = branchRoot(FR_CHILDREN_BY_PARENT.get(DATA.design.id) || [], walkFr) || { title: "No uncovered measures", fill: tok("--ok-bg-soft"), stroke: tok("--ok-border"), ink: tok("--ok-ink"), w: 240, h: 52, children: [] };
     return layoutTree(built, { orient: state.seOrient, nodeW: 270, nodeH: 62, gapX: 54, gapY: 14 });
   }
 
@@ -1681,7 +1694,7 @@
     // Layered Module Structure & State Ownership diagram: a module sits one layer right of its deepest dependency.
     const mods = DATA.modules;
     if (!mods.length) {
-      return { width: 420, height: 120, mainInner: `<text x="24" y="48" font-family="-apple-system,Segoe UI,sans-serif" font-size="13" fill="#6B7280">This design declares no modules.</text>`, miniInner: "" };
+      return { width: 420, height: 120, mainInner: `<text x="24" y="48" font-family="-apple-system,Segoe UI,sans-serif" font-size="13" fill="${tok("--ink-muted")}">This design declares no modules.</text>`, miniInner: "" };
     }
     const byId = new Map(mods.map((m) => [m.id, m]));
     const layerOf = new Map();
@@ -1783,8 +1796,8 @@
       const fx = colX[f.layer] - 12, fy = first.y - 26 - innerTop * 28, fw = colW[f.layer] + 24, fh = last.y + last.h + 12 + innerBottom * 14 - fy;
       const blue = f.kind === "flow";
       return `
-        <rect x="${fx}" y="${fy}" width="${fw}" height="${fh}" rx="12" fill="${blue ? "#EFF6FF" : "#F0FDF4"}" stroke="${blue ? "#93C5FD" : "#86EFAC"}" stroke-dasharray="6 4"/>
-        <text x="${fx + 12}" y="${fy + 17}" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="700" fill="${blue ? "#1E40AF" : "#14532D"}">${esc(f.title)}</text>`;
+        <rect x="${fx}" y="${fy}" width="${fw}" height="${fh}" rx="12" fill="${blue ? tok("--accent-bg-soft") : tok("--ok-bg-soft")}" stroke="${blue ? tok("--accent-border") : tok("--ok-border")}" stroke-dasharray="6 4"/>
+        <text x="${fx + 12}" y="${fy + 17}" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="700" fill="${blue ? tok("--accent-ink") : tok("--ok-ink")}">${esc(f.title)}</text>`;
     }).join("");
 
     const edges = [];
@@ -1795,7 +1808,7 @@
         const x1 = a.x + a.w, y1 = a.y + a.h / 2;
         const x2 = b.x - 4, y2 = b.y + b.h / 2;
         const cx = (x1 + x2) / 2;
-        edges.push(`<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="#94A3B8" stroke-width="1.6" marker-end="url(#cv-arr)"/>`);
+        edges.push(`<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="${tok("--edge")}" stroke-width="1.6" marker-end="url(#cv-arr)"/>`);
       }
     }
     const nodes = mods.map((mod) => {
@@ -1804,18 +1817,18 @@
       const statesStr = hasGap ? "owns_state omitted" : ((mod.owns_state || []).map((s) => s.replace("state.", "")).join(", ") || "stateless");
       return `
         <g style="cursor:pointer" data-inspect="${esc(mod.id)}" data-node-id="${esc(mod.id)}" data-cx="${p.x + p.w / 2}" data-cy="${p.y + p.h / 2}">
-          <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="8" fill="#FFFFFF" stroke="${hasGap ? "#D97706" : "#111827"}" stroke-width="${hasGap ? 2 : 1.5}"/>
-          <rect x="${p.x}" y="${p.y}" width="${p.w}" height="24" rx="8" fill="${hasGap ? "#FEF3C7" : "#F3F4F6"}"/>
-          <line x1="${p.x}" y1="${p.y + 24}" x2="${p.x + p.w}" y2="${p.y + 24}" stroke="${hasGap ? "#FCD34D" : "#E5E7EB"}"/>
-          <text x="${p.x + 10}" y="${p.y + 16}" font-family="-apple-system,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#111827">${esc(trunc(humanLabel(mod.label), Math.floor((p.w - 18) / 7)))}</text>
-          <text x="${p.x + 10}" y="${p.y + 41}" font-family="ui-monospace,Menlo,monospace" font-size="10.5" fill="#374151">Realizes: ${mod.realizes.length} DP${mod.realizes.length !== 1 ? "s" : ""} · ${(mod.invariants || []).length} inv</text>
-          <text x="${p.x + 10}" y="${p.y + 57}" font-family="ui-monospace,Menlo,monospace" font-size="10.5" fill="${hasGap ? "#B45309" : "#1E40AF"}">State: ${esc(trunc(statesStr, 26))}</text>
+          <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="8" fill="${tok("--surface")}" stroke="${hasGap ? tok("--warn-solid") : tok("--ink")}" stroke-width="${hasGap ? 2 : 1.5}"/>
+          <rect x="${p.x}" y="${p.y}" width="${p.w}" height="24" rx="8" fill="${hasGap ? tok("--warn-bg") : tok("--surface-subtle")}"/>
+          <line x1="${p.x}" y1="${p.y + 24}" x2="${p.x + p.w}" y2="${p.y + 24}" stroke="${hasGap ? tok("--warn-border") : tok("--border")}"/>
+          <text x="${p.x + 10}" y="${p.y + 16}" font-family="-apple-system,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="${tok("--ink")}">${esc(trunc(humanLabel(mod.label), Math.floor((p.w - 18) / 7)))}</text>
+          <text x="${p.x + 10}" y="${p.y + 41}" font-family="ui-monospace,Menlo,monospace" font-size="10.5" fill="${tok("--ink-secondary")}">Realizes: ${mod.realizes.length} DP${mod.realizes.length !== 1 ? "s" : ""} · ${(mod.invariants || []).length} inv</text>
+          <text x="${p.x + 10}" y="${p.y + 57}" font-family="ui-monospace,Menlo,monospace" font-size="10.5" fill="${hasGap ? tok("--warn-ink-mid") : tok("--accent-ink")}">State: ${esc(trunc(statesStr, 26))}</text>
         </g>`;
     }).join("");
 
     const miniNodes = mods.map((mod) => {
       const p = pos[mod.id];
-      return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="4" fill="#EFF6FF" stroke="#93C5FD" stroke-width="2"/>`;
+      return `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="4" fill="${tok("--accent-bg-soft")}" stroke="${tok("--accent-border")}" stroke-width="2"/>`;
     }).join("");
 
     return { width, height, mainInner: frameSvg + edges.join("") + nodes, miniInner: miniNodes };
@@ -1831,13 +1844,13 @@
       return {
         inspectId: f.id,
         kicker: `${shortAlias(f) || "FR"} · ${f.is_leaf ? "LEAF" : kids.length + " CHILDREN"}`,
-        kickerInk: inCyc ? "#B91C1C" : "#1E40AF",
+        kickerInk: inCyc ? tok("--danger-ink-mid") : tok("--accent-ink"),
         title: humanLabel(f.label),
         lines: [{ text: f.statement }],
-        fill: inCyc ? "#FEF2F2" : (f.is_leaf ? "#FFFFFF" : "#EFF6FF"),
-        stroke: inCyc ? "#DC2626" : (f.is_leaf ? "#94A3B8" : "#2563EB"),
+        fill: inCyc ? tok("--danger-bg-soft") : (f.is_leaf ? tok("--surface") : tok("--accent-bg-soft")),
+        stroke: inCyc ? tok("--danger-solid") : (f.is_leaf ? tok("--edge") : tok("--accent-solid")),
         strokeWidth: inCyc ? 2 : 1.4,
-        ink: "#111827",
+        ink: tok("--ink"),
         w: 256, h: 66,
         children: kids.map(walk),
       };
@@ -1858,23 +1871,23 @@
     const links = [];
     for (const f of targetFrs) {
       const fNeeds = (f.direct_needs || []).length ? f.direct_needs : (f.inherited_needs || []);
-      for (const nid of fNeeds) { needsSet.set(nid, BY_ID[nid]); links.push({ from: nid, to: f.id, stereo: "«deriveReqt»", color: "#6366F1" }); }
+      for (const nid of fNeeds) { needsSet.set(nid, BY_ID[nid]); links.push({ from: nid, to: f.id, stereo: "«deriveReqt»", color: tok("--indigo-solid") }); }
       const dp = selectedDpOf(f.id);
-      if (dp) { dpsSet.set(dp.id, dp); links.push({ from: dp.id, to: f.id, stereo: "«satisfy»", color: "#16A34A" }); }
+      if (dp) { dpsSet.set(dp.id, dp); links.push({ from: dp.id, to: f.id, stereo: "«satisfy»", color: tok("--ok-solid") }); }
       const scs = (FR_TO_SCENARIOS.get(f.id) || []).slice(0, focusKey === "single" ? 12 : 2);
-      for (const sc of scs) { scsSet.set(sc.id, sc); links.push({ from: sc.id, to: f.id, stereo: "«verify»", color: "#D97706" }); }
+      for (const sc of scs) { scsSet.set(sc.id, sc); links.push({ from: sc.id, to: f.id, stereo: "«verify»", color: tok("--warn-solid") }); }
     }
 
     const colData = [
-      { x: 24, title: "NEEDS (ORIGIN)", w: 230, items: [...needsSet.values()], fill: "#EEF2FF", stroke: "#818CF8", ink: "#312E81", stereo: "«need»" },
-      { x: 320, title: "REQUIREMENTS", w: 260, items: targetFrs, fill: "#EFF6FF", stroke: "#2563EB", ink: "#1E3A8A", stereo: "«requirement»" },
-      { x: 650, title: "DESIGN PARAMETERS", w: 240, items: [...dpsSet.values()], fill: "#F0FDF4", stroke: "#16A34A", ink: "#14532D", stereo: "«satisfy · DP»" },
-      { x: 960, title: "VERIFYING SCENARIOS", w: 230, items: [...scsSet.values()], fill: "#FFFBEB", stroke: "#D97706", ink: "#78350F", stereo: "«testCase»" },
+      { x: 24, title: "NEEDS (ORIGIN)", w: 230, items: [...needsSet.values()], fill: tok("--indigo-bg"), stroke: tok("--indigo-border"), ink: tok("--indigo-ink"), stereo: "«need»" },
+      { x: 320, title: "REQUIREMENTS", w: 260, items: targetFrs, fill: tok("--accent-bg-soft"), stroke: tok("--accent-solid"), ink: tok("--accent-ink-strong"), stereo: "«requirement»" },
+      { x: 650, title: "DESIGN PARAMETERS", w: 240, items: [...dpsSet.values()], fill: tok("--ok-bg-soft"), stroke: tok("--ok-solid"), ink: tok("--ok-ink"), stereo: "«satisfy · DP»" },
+      { x: 960, title: "VERIFYING SCENARIOS", w: 230, items: [...scsSet.values()], fill: tok("--warn-bg-soft"), stroke: tok("--warn-solid"), ink: tok("--warn-ink"), stereo: "«testCase»" },
     ];
 
     const pos = new Map();
     let maxY = 240;
-    const colHeaders = colData.map((c) => `<text x="${c.x}" y="24" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" fill="#6B7280">${c.title} (${c.items.length})</text>`).join("");
+    const colHeaders = colData.map((c) => `<text x="${c.x}" y="24" font-family="ui-monospace,Menlo,monospace" font-size="11" font-weight="700" fill="${tok("--ink-muted")}">${c.title} (${c.items.length})</text>`).join("");
     const nodeSvgs = [];
     const miniSvgs = [];
     for (const col of colData) {
@@ -1888,8 +1901,8 @@
           <g style="cursor:pointer" data-inspect="${esc(it.id)}" data-node-id="${esc(it.id)}" data-cx="${col.x + col.w / 2}" data-cy="${y + h / 2}">
             <rect x="${col.x}" y="${y}" width="${col.w}" height="${h}" rx="7" fill="${col.fill}" stroke="${col.stroke}" stroke-width="1.5"/>
             <text x="${col.x + 10}" y="${y + 15}" font-family="ui-monospace,Menlo,monospace" font-size="9.5" font-weight="600" fill="${col.ink}">${esc(col.stereo)}${al ? " · " + esc(al) : ""}</text>
-            <text x="${col.x + 10}" y="${y + 32}" font-family="-apple-system,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="#111827">${esc(trunc(humanLabel(it.label), 30))}</text>
-            <text x="${col.x + 10}" y="${y + 49}" font-family="-apple-system,Segoe UI,sans-serif" font-size="10.5" fill="#4B5563">${esc(trunc(sub, 36))}</text>
+            <text x="${col.x + 10}" y="${y + 32}" font-family="-apple-system,Segoe UI,sans-serif" font-size="12" font-weight="700" fill="${tok("--ink")}">${esc(trunc(humanLabel(it.label), 30))}</text>
+            <text x="${col.x + 10}" y="${y + 49}" font-family="-apple-system,Segoe UI,sans-serif" font-size="10.5" fill="${tok("--ink-tertiary")}">${esc(trunc(sub, 36))}</text>
           </g>`);
         miniSvgs.push(`<rect x="${col.x}" y="${y}" width="${col.w}" height="${h}" rx="3" fill="${col.fill}" stroke="${col.stroke}" stroke-width="2"/>`);
         y += h + 14;
@@ -2747,7 +2760,7 @@
         const symLabel = code === "D" ? "X · Diagonal" : (code === "C" ? "X · CYCLE" : (code === "X" ? "X · Off-diag" : (code === "0" ? "0 · Zero" : "? · Unknown")));
         const pillCls = code === "C" ? "solid-danger" : (code === "D" ? "ok" : (code === "X" ? "warn" : "unk"));
         const text = rec ? (rec.mechanism || rec.because || "") : (unselected.length ? `Inactive claim under ${unselected[0].under}` : "No declared influence between these endpoints");
-        ribbon.innerHTML = `<span class="pill ${pillCls}">${symLabel}</span><strong>${esc(shortAlias(BY_ID[dpId]) || dpId)} → ${esc(shortAlias(BY_ID[frId]) || frId)}</strong><span style="color:#E5E7EB;flex:1;min-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${fmtText(text)}</span><span class="hr-muted" style="font-size:11px">Click to pin</span>`;
+        ribbon.innerHTML = `<span class="pill ${pillCls}">${symLabel}</span><strong>${esc(shortAlias(BY_ID[dpId]) || dpId)} → ${esc(shortAlias(BY_ID[frId]) || frId)}</strong><span style="color:var(--on-ink-soft);flex:1;min-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${fmtText(text)}</span><span class="hr-muted" style="font-size:11px">Click to pin</span>`;
       };
       mxTable.onmouseleave = clearCross;
     }
