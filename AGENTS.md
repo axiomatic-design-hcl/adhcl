@@ -43,7 +43,7 @@ Follow the `axiomatic-software-design` and `adhcl` method contracts when updatin
 
 Once the `.ad.hcl` specification upholds:
 
-- **Test first:** Write a behavior test with separate `// Given`, `// When`, and `// Then` comments before writing production code, and confirm it fails for the expected reason first. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Test first:** Write a behavior test with separate `// Given`, `// When`, and `// Then` comments before writing production code, and confirm it fails for the expected reason first. Add or update tests for every logic change, including relevant failure cases. See [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Respect the language pin:** The language rules live in the pinned snapshot under `testdata/spec` (see [docs/conformance/pin.md](docs/conformance/pin.md)). Do not modify `testdata/spec` to fit a local change; make language changes in the sibling `spec` repository and update the pin.
 - **Keep spec and code in sync:** Update module mappings, PVs, and scenarios in `design/` if implementation reveals a real causal effect or boundary adjustment, and re-run `make check-design` whenever `design/` changes.
 - **Changelog:** Add a line to [CHANGELOG.md](CHANGELOG.md) for each user-visible change.
@@ -56,4 +56,44 @@ Run these targets from the repository root:
 - `make check-design-test` — runs the self-tests for `scripts/check-design.sh`.
 - `make verify` — runs the complete verification suite (formatting, `go mod tidy`, `go vet`, tests, race detector, `staticcheck`, `govulncheck`, `check-design`, `check-design-test`, example validation, diagram parity check, and release checks).
 
-Run `make verify` before finishing work or opening a pull request.
+Check discipline:
+
+- Run `make verify` before each commit, before finishing work, and before opening a pull request.
+- Do not commit with failing checks, and do not disable checks or weaken test or `expect` assertions.
+- If no tests cover a change, state that gap explicitly and run the available static, design, and build checks.
+
+## 6. Branches, commits, and delivery
+
+### Branches
+
+- Start each work item on a new branch before changing files.
+- Do not include unrelated changes or the work of another contributor.
+- If a branch depends on another branch, state that dependency explicitly.
+
+### Vertical slices
+
+A vertical slice delivers one observable behavior through every layer it needs (`design/*.ad.hcl`, implementation, CLI/output, and tests).
+
+- Plan the slices before implementing a large work item.
+- Split work by behavior, not by technical layer.
+- Keep each slice complete and usable; do not expose incomplete behavior.
+- A preparatory commit (such as a design update or refactor) is allowed if it keeps `adhcl` working and all verification gates passing.
+
+### Commits
+
+- Each commit contains one self-contained change that is safe to merge and to revert on its own.
+- Include the relevant `design/*.ad.hcl` updates (when applicable), implementation, affected callers, and related tests in the same commit.
+- Include a real use of each new API; do not commit unused abstractions.
+- Keep refactoring in separate commits from feature changes and bug fixes (small local cleanup is allowed).
+
+### Size limit
+
+- Keep each commit to at most 400 changed lines (added plus deleted lines, including tests, `design/*.ad.hcl`, configuration, and documentation).
+- Generated files (such as `examples/architecture-diagram.html`), lockfiles (`go.sum`), and whole-file deletions do not count toward the limit; name them in the commit description.
+- Prefer much smaller commits. Many files or a complex change can make a commit too large even under 400 lines.
+- If a change exceeds the limit, redesign the split. Do not omit tests, compress code, or commit broken intermediate states.
+
+### Descriptions
+
+- State what changes, why it changes, and which checks ran with their results.
+- State branch dependencies, compatibility or release impacts, and rollback risks when applicable.
