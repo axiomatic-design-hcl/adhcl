@@ -1,34 +1,59 @@
-# Diagram branch decomposition (Level 2B: FR3.1-FR3.5 / DP3.1-DP3.5 and
-# Level 3B: FR3.3.1-FR3.3.3 / DP3.3.1-DP3.3.3), sibling influence matrices,
-# rejected alternatives, decisions, states, and process variables.
+# Diagram branch decomposition (Level 2B: FR3.1-FR3.5 / DP3.1-DP3.5; Level 3B:
+# FR3.3.1-FR3.3.3 / DP3.3.1-DP3.3.3 under the payload builder; Level 3C:
+# FR3.4.1-FR3.4.4 / DP3.4.1-DP3.4.4 under the workbench renderer), sibling
+# influence matrices, rejected alternatives, decisions, states, and process
+# variables. The Systems Engineering subsystem (DP3.4.4) lives in systems.ad.hcl.
+#
+# Architecture: Go derives every design fact into one embedded JSON payload;
+# an embedded generic client script renders the workbench views from it.
 
 # ---------------------------------------------------------------------------
-# States owned by diagram leaf DPs (outer stages and core view builders)
+# States owned by diagram leaf DPs (outer stages, payload builders, workbench)
 # ---------------------------------------------------------------------------
 
 state "diagram_request" {
-  description = "Parsed diagram CLI request holding input path, profile, candidate, context, tool version, and optional output file path."
+  description = "Parsed diagram CLI request holding input path, profile, candidate, requested context, tool version, and optional output file path."
   cites       = source.diagram_plan
 }
 
 state "bridged_result" {
-  description = "Completed validate.Result with non-nil Snapshot handed to diagram construction, or blocked diagnostics routed to stderr."
-  cites       = source.diagram_plan
+  description = "Completed validate.Result with non-nil Snapshot for each operating context (unconditional plus each declared context), or the blocked diagnostics of the requested context routed to stderr."
+  cites       = [source.diagram_plan, source.workbench_plan]
 }
 
-state "core_view_model" {
-  description = "Shared builder lookup indexes (hierarchy numbers, home-row anchors, effective needs, scopes, impacts) and plain view structs for Start, Business, Product, Architecture, Engineering, Risks, and Guide tabs."
-  cites       = [source.diagram_plan, source.systems_plan]
+state "model_records_payload" {
+  description = "Plain JSON-tagged records projected from the resolved model (files, design, sources, workloads, assumptions, contexts, stakeholders, needs, constraints, FRs, DPs, decisions, couplings, states, process variables, modules, flows, scenarios, influences) with hierarchy numbers and active and leaf ID sets."
+  cites       = [source.workbench_plan]
 }
 
-state "trace_map_geometry" {
-  description = "Deterministic integer-coordinate SVG trace map layout, default-selected impact DP, and per-DP highlight sets for the Trace and Impact tab."
-  cites       = [source.diagram_plan, source.systems_plan]
+state "context_snapshots" {
+  description = "One Go-derived assessment snapshot for the unconditional context and one for each declared operating context, holding matrices, classifications, cycles, junction kinds, design orders, cell counts, impacts, verified criteria, findings, finding counts, and inherited needs."
+  cites       = [source.workbench_plan]
+}
+
+state "navigation_presets" {
+  description = "Payload navigation data: generalized filter presets per top-level FR branch, requirement-diagram focus presets, source-file decision filters, sibling-set scopes in hierarchy order, finding-code guide text, default context, tool version, profile, and candidate."
+  cites       = [source.workbench_plan]
+}
+
+state "embedded_payload_document" {
+  description = "The single HTML document skeleton holding the generator meta tag, the noscript notice, the inline stylesheet, the escaped JSON payload element, and the inline app script."
+  cites       = source.workbench_plan
+}
+
+state "workbench_shell_state" {
+  description = "Client-side workbench state: active view, active operating context, inspector stack with back history, palette query, guide modal, and the URL hash route."
+  cites       = source.workbench_plan
+}
+
+state "workbench_view_state" {
+  description = "Client-side per-view selections: tree branch filter, matrix mode, scope, depth, display and row filter, impact DP, board selection, decision source-file filter, and risk filters."
+  cites       = source.workbench_plan
 }
 
 state "rendered_html_bytes" {
-  description = "Buffered, deterministic, self-contained HTML byte slice rendered from embedded templates, CSS, and non-computing client script."
-  cites       = source.diagram_plan
+  description = "Buffered, deterministic, self-contained HTML byte slice holding the workbench page with its embedded payload, inline CSS, and inline app script."
+  cites       = [source.diagram_plan, source.workbench_plan]
 }
 
 state "delivered_diagram_output" {
@@ -64,59 +89,59 @@ fr "bridge_validated_snapshot" {
   alias      = "FR3.2"
   parent     = dp.diagram_pipeline
   need       = [need.visual_design_diagram]
-  statement  = "Reuse the exact validate.Run assessment and exposed Snapshot for diagram building, writing blocked assessment diagnostics to stderr and exiting 1 without creating or altering the output file."
+  statement  = "Run validate.Run once per operating context (the unconditional context plus each declared context) with the same profile and candidate and keep each exposed Snapshot; the requested context gates exit status and stderr by writing its blocked diagnostics to stderr and exiting 1 without creating or altering the output file."
   bounded_by = [constraint.offline_read_only, constraint.no_derived_logic_in_presentation]
-  cites      = source.diagram_plan
+  cites      = [source.diagram_plan, source.workbench_plan]
 
   criterion "shared_validation_assessment" {
-    statement      = "Findings, scopes, and candidates fed to diagram.Build equal validate.Run for the same request; when Snapshot is nil, text diagnostics go to stderr, exit code is 1, and no output file is touched."
-    metric         = "diagram uses identical validate.Run findings and Snapshot and gates blocked core assessments to stderr with exit code 1"
+    statement      = "For every operating context, the findings, scopes, and candidates fed to diagram.Build equal validate.Run for the same request with that context; when the requested context's Snapshot is nil, text diagnostics go to stderr, exit code is 1, and no output file is touched; a blocked non-requested context is recorded as unavailable in the payload and is not an error."
+    metric         = "diagram runs validate.Run once per operating context with identical profile and candidate and gates blocked requested-context assessments to stderr with exit code 1"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
     allocated_from = fr.generate_diagram.criterion.faithful_html_diagram
     origin         = "proposed"
-    cites          = source.diagram_plan
+    cites          = [source.diagram_plan, source.workbench_plan]
   }
 }
 
-fr "build_diagram_view_model" {
+fr "build_workbench_payload" {
   alias      = "FR3.3"
   parent     = dp.diagram_pipeline
   need       = [need.visual_design_diagram, need.systems_engineering_views]
-  statement  = "Build a pure, deterministic presentation view model containing all reader tabs, record home rows, trace map, change impact sets, gaps, and all fourteen systems engineering diagrams strictly from declared and assessed facts."
+  statement  = "Build the deterministic workbench payload: the declared records, one Go-derived assessment snapshot per operating context, and navigation presets with guide text, containing every design fact the client needs."
   bounded_by = [constraint.no_derived_logic_in_presentation, constraint.not_sysml]
-  cites      = [source.diagram_plan, source.systems_plan]
+  cites      = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 
-  criterion "complete_pure_view_model" {
-    statement      = "diagram.Build performs no I/O, maps every active record to one home row, marks absent block kinds as gaps, preserves ? unknowns, computes change impacts from the master matrix, and populates all fourteen systems engineering views."
-    metric         = "pure diagram.Build derives deterministic complete Page structs covering all tabs, gaps, impacts, and D1-D14 views with zero undeclared links"
+  criterion "complete_deterministic_payload" {
+    statement      = "diagram.Build performs no I/O, emits identical payload values for identical inputs, delivers every declared record and every derived fact (matrices, classifications, cycles, junction kinds, design orders, cell counts, impacts, verified criteria, findings and counts, inherited needs, hierarchy numbers) for each operating context, preserves ? unknowns, and requires no derivation in the client."
+    metric         = "pure diagram.Build derives a deterministic complete payload covering records, per-context snapshots, and navigation presets with zero undeclared links"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
     allocated_from = fr.generate_diagram.criterion.faithful_html_diagram
     origin         = "proposed"
-    cites          = [source.diagram_plan, source.systems_plan]
+    cites          = [source.diagram_plan, source.systems_plan, source.workbench_plan]
   }
 }
 
 fr "render_diagram_html" {
   alias      = "FR3.4"
   parent     = dp.diagram_pipeline
-  need       = [need.visual_design_diagram]
-  statement  = "Render the complete view model into one deterministic, self-contained, context-escaped, WCAG 2.2 AA accessible HTML page with inline CSS and minimal non-computing JavaScript."
+  need       = [need.visual_design_diagram, need.systems_engineering_views]
+  statement  = "Render the payload into one deterministic, self-contained, context-escaped, WCAG 2.2 AA accessible interactive workbench page with inline CSS and an inline generic app script."
   bounded_by = [constraint.go_native_hcl, constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
-  cites      = [source.diagram_plan, source.systems_plan]
+  cites      = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 
   criterion "self_contained_escaped_accessible_page" {
-    statement      = "diagram.Render emits identical bytes for identical Page inputs with zero external network assets, context-escaped model text, WCAG 2.2 AA reflow at 390 px and 1280 px, >= 4.5:1 contrast, and full readability without JavaScript."
-    metric         = "rendered HTML is byte-deterministic, self-contained, XSS-escaped, no-JS readable, and passes 390 px / 1280 px reflow and contrast checks"
+    statement      = "diagram.Render emits identical bytes for identical payload inputs with zero external network assets, context-escaped model text including JSON-in-script escaping, a noscript notice, keyboard-operable navigation, WCAG 2.2 AA reflow at 390 px and 1280 px, and >= 4.5:1 contrast."
+    metric         = "rendered workbench is byte-deterministic, self-contained, injection-escaped, keyboard operable, and passes 390 px / 1280 px reflow and contrast checks"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
     allocated_from = fr.generate_diagram.criterion.faithful_html_diagram
     origin         = "proposed"
-    cites          = [source.diagram_plan, source.systems_plan]
+    cites          = [source.diagram_plan, source.systems_plan, source.workbench_plan]
   }
 }
 
@@ -152,34 +177,42 @@ dp "diagram_arg_parser" {
 dp "diagram_assessment_bridge" {
   alias          = "DP3.2"
   controls       = [fr.bridge_validated_snapshot]
-  responsibility = "Invoke validate.Run from cmd/adhcl/diagram.go, gate on non-nil validate.Result.Snapshot, and route blocked results through report.Render to stderr."
+  responsibility = "Invoke validate.Run from cmd/adhcl/diagram.go once per operating context with the same profile and candidate, gate exit status on the requested context's non-nil Snapshot, and route its blocked result through report.Render to stderr."
   decision       = "selected"
   owns_state     = [state.bridged_result]
   reads_state    = [state.diagram_request, state.core_assessment, state.owner_assessments, state.composed_validation_result]
   holds_if       = [assumption.read_only_downstream]
-  cites          = source.diagram_plan
+  cites          = [source.diagram_plan, source.workbench_plan]
 }
 
 dp "diagram_view_builder" {
   alias          = "DP3.3"
-  controls       = [fr.build_diagram_view_model]
-  responsibility = "Compose pure view-model construction across core reader tabs, static SVG trace map layout, and the fourteen-diagram systems engineering subsystem."
+  controls       = [fr.build_workbench_payload]
+  responsibility = "Compose pure payload construction across the model records projection, the per-context assessment snapshots, and the navigation presets with guide text."
   decision       = "selected"
   bounded_by     = [constraint.no_derived_logic_in_presentation, constraint.not_sysml]
   holds_if       = [assumption.read_only_downstream]
-  cites          = [source.diagram_plan, source.systems_plan]
+  cites          = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }
 
 dp "embedded_html_renderer" {
   alias          = "DP3.4"
   controls       = [fr.render_diagram_html]
-  responsibility = "Render diagram.Page through embedded html/template files (page.html.tmpl, tab_*.tmpl, se_*.tmpl) with inline page.css and non-computing page.js."
+  responsibility = "Render the payload as one self-contained page: embed the JSON and inline CSS and app script through render.go, and compose the workbench shell, the six workbench views, and the Systems Engineering diagram subsystem in the client script."
   decision       = "selected"
-  owns_state     = [state.rendered_html_bytes]
-  reads_state    = [state.core_view_model, state.trace_map_geometry, state.se_text_table, state.se_grid_primitives, state.se_layout_primitives, state.se_tab_index_state, state.se_d1_view, state.se_d2_view, state.se_d3_view, state.se_d4_view, state.se_d5_view, state.se_d6_view, state.se_d7_view, state.se_d8_view, state.se_d9_view, state.se_d10_view, state.se_d11_view, state.se_d12_view, state.se_d13_view, state.se_d14_view]
+  reads_state    = [state.model_records_payload, state.context_snapshots, state.navigation_presets]
   bounded_by     = [constraint.go_native_hcl, constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
   holds_if       = [assumption.read_only_downstream]
-  cites          = [source.diagram_plan, source.systems_plan]
+  cites          = [source.diagram_plan, source.systems_plan, source.workbench_plan]
+}
+
+dp "alt_server_rendered_templates" {
+  alias          = "DP3.4_ALT_TMPL"
+  controls       = [fr.render_diagram_html]
+  responsibility = "Render every view as static server-side HTML and SVG through Go html/template, with the page readable and navigable by anchors without JavaScript."
+  decision       = "rejected"
+  why            = "Rejected for the workbench because the reference interactions (matrix mode, scope, depth, and row filters, impact selection, palette search over the whole model, pan and zoom, and per-context switching) would need every combination of view state pre-rendered into markup for every context, which inflates the page and still cannot respond to input. It does keep no-JS readability, which the workbench gives up on purpose and replaces with a noscript notice and a print stylesheet."
+  cites          = [source.diagram_plan, source.workbench_plan]
 }
 
 dp "alt_external_js_renderer" {
@@ -187,8 +220,8 @@ dp "alt_external_js_renderer" {
   controls       = [fr.render_diagram_html]
   responsibility = "Render diagrams client-side in the browser using an external JavaScript graph library such as Mermaid or Graphviz."
   decision       = "rejected"
-  why            = "Rejected because client-side libraries add external dependencies or network loads, fail without JavaScript, and cannot guarantee byte-deterministic SVG or custom impact highlighting."
-  cites          = [source.diagram_plan, source.systems_plan]
+  why            = "Rejected because client-side libraries add external dependencies or network loads, cannot guarantee byte-deterministic output, and cannot provide the custom impact highlighting and generalized filters the workbench needs."
+  cites          = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }
 
 dp "buffered_diagram_sink" {
@@ -204,9 +237,9 @@ dp "buffered_diagram_sink" {
 dp "alt_streaming_diagram_sink" {
   alias          = "DP3.5_ALT"
   controls       = [fr.deliver_diagram_bytes]
-  responsibility = "Stream html/template output directly into the destination file handle without buffering."
+  responsibility = "Stream rendered output directly into the destination file handle without buffering."
   decision       = "rejected"
-  why            = "Rejected because a template execution error midway through streaming corrupts or truncates an existing output file."
+  why            = "Rejected because a render error midway through streaming corrupts or truncates an existing output file."
   cites          = source.diagram_plan
 }
 
@@ -223,15 +256,7 @@ pv "pv_diagram_assessment_bridge" {
   realizes = [dp.diagram_assessment_bridge]
   kind     = "go_file"
   address  = "cmd/adhcl/diagram.go:runDiagram; internal/validate/result.go:Result.Snapshot"
-  cites    = source.diagram_plan
-}
-
-pv "pv_embedded_html_renderer" {
-  alias    = "PV3.4"
-  realizes = [dp.embedded_html_renderer]
-  kind     = "go_templates_embed"
-  address  = "internal/diagram/render.go; internal/diagram/assets (page.html.tmpl, page.css, page.js, tab_*.tmpl, se_*.tmpl)"
-  cites    = [source.diagram_plan, source.systems_plan]
+  cites    = [source.diagram_plan, source.workbench_plan]
 }
 
 pv "pv_buffered_diagram_sink" {
@@ -246,14 +271,21 @@ decision "diagram_rendering_strategy" {
   addresses   = [fr.render_diagram_html]
   context     = context.semantic_changes
   workload    = workload.semantic_changes
-  horizon     = "v0.2.x offline CLI releases"
-  selected    = "embedded_go_templates"
+  horizon     = "v0.3.x offline CLI releases"
+  selected    = "embedded_json_workbench"
   provisional = true
-  why         = "Embedded html/template with Go-computed static SVG preserves zero-network self-containment, automatic context escaping, no-JS readability, and byte determinism."
-  cites       = [source.diagram_plan, source.systems_plan]
+  why         = "Go computes every design fact into one embedded JSON payload and a generic inline script renders the interactive views, which keeps zero-network self-containment, byte determinism, and context escaping while allowing the reference interactions. It makes JavaScript a requirement for the page."
+  cites       = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 
-  candidate "embedded_go_templates" {
+  candidate "embedded_json_workbench" {
     dps = [dp.embedded_html_renderer]
+    information {
+      basis = "unknown"
+    }
+  }
+
+  candidate "server_rendered_go_templates" {
+    dps = [dp.alt_server_rendered_templates]
     information {
       basis = "unknown"
     }
@@ -271,7 +303,7 @@ decision "diagram_output_delivery" {
   addresses   = [fr.deliver_diagram_bytes]
   context     = context.semantic_changes
   workload    = workload.semantic_changes
-  horizon     = "v0.2.x offline CLI releases"
+  horizon     = "v0.3.x offline CLI releases"
   selected    = "buffered_atomic_replace"
   provisional = true
   why         = "Buffering complete HTML bytes and renaming a same-directory temp file prevents partial writes from corrupting an existing output file."
@@ -308,30 +340,30 @@ influence {
   from             = [dp.diagram_assessment_bridge]
   to               = fr.bridge_validated_snapshot
   effect           = "material"
-  mechanism        = "The diagram bridge invokes validate.Run, gates on non-nil Snapshot, and routes blocked diagnostics to stderr."
+  mechanism        = "The diagram bridge invokes validate.Run once per operating context, gates on the requested context's non-nil Snapshot, and routes blocked diagnostics to stderr."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.diagram_plan
+  cites            = [source.diagram_plan, source.workbench_plan]
 }
 
 influence {
   from             = [dp.diagram_view_builder]
-  to               = fr.build_diagram_view_model
+  to               = fr.build_workbench_payload
   effect           = "material"
-  mechanism        = "Pure view-model builders directly determine the records, matrices, impacts, trace map, gaps, and SE views in Page."
+  mechanism        = "Pure payload builders directly determine the records, per-context snapshots, matrices, impacts, junction kinds, gaps, and navigation presets in the payload."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = [source.diagram_plan, source.systems_plan]
+  cites            = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }
 
 influence {
   from             = [dp.embedded_html_renderer]
   to               = fr.render_diagram_html
   effect           = "material"
-  mechanism        = "The embedded templates, CSS, and non-computing script control markup structure, escaping, accessibility, and determinism."
+  mechanism        = "The payload embedding, inline stylesheet, and inline app script control markup structure, escaping, accessibility, keyboard operation, and determinism."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.diagram_plan
+  cites            = [source.diagram_plan, source.workbench_plan]
 }
 
 influence {
@@ -349,30 +381,40 @@ influence {
   from             = [dp.diagram_arg_parser]
   to               = fr.bridge_validated_snapshot
   effect           = "material"
-  mechanism        = "Parsed diagram arguments select the input path, profile, candidate, and context passed into validate.Run."
+  mechanism        = "Parsed diagram arguments select the input path, profile, candidate, and requested context passed into validate.Run."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.diagram_plan
 }
 
 influence {
-  from             = [dp.diagram_assessment_bridge]
-  to               = fr.build_diagram_view_model
+  from             = [dp.diagram_arg_parser]
+  to               = fr.build_workbench_payload
   effect           = "material"
-  mechanism        = "The bridged validate.Result and Snapshot supply all assessed data and graph records read by diagram.Build."
+  mechanism        = "The parsed --context value selects the default (initially active) context recorded in the payload navigation data, and the parsed profile and candidate are echoed there."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.diagram_plan
+  cites            = source.workbench_plan
+}
+
+influence {
+  from             = [dp.diagram_assessment_bridge]
+  to               = fr.build_workbench_payload
+  effect           = "material"
+  mechanism        = "The per-context validate.Result values and Snapshots supply all assessed data and graph records read by diagram.Build."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = [source.diagram_plan, source.workbench_plan]
 }
 
 influence {
   from             = [dp.diagram_view_builder]
   to               = fr.render_diagram_html
   effect           = "material"
-  mechanism        = "Templates read every exported field of diagram.Page; adding or changing view-model fields requires matching template markup."
+  mechanism        = "The client script reads the record fields, snapshot keys, and navigation presets of the payload; changing the payload shape requires matching client code."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.diagram_plan
+  cites            = [source.diagram_plan, source.workbench_plan]
 }
 
 influence {
@@ -390,7 +432,7 @@ influence {
   from     = [dp.diagram_assessment_bridge, dp.diagram_view_builder, dp.embedded_html_renderer, dp.buffered_diagram_sink]
   to       = fr.parse_diagram_request
   effect   = "none"
-  because  = "Argument parsing runs before validation, view building, rendering, or delivery and does not depend on downstream diagram packages."
+  because  = "Argument parsing runs before validation, payload building, rendering, or delivery and does not depend on downstream diagram packages."
   under    = workload.semantic_changes
   holds_if = [assumption.fixed_stage_contracts]
   cites    = source.diagram_plan
@@ -400,17 +442,17 @@ influence {
   from     = [dp.diagram_view_builder, dp.embedded_html_renderer, dp.buffered_diagram_sink]
   to       = fr.bridge_validated_snapshot
   effect   = "none"
-  because  = "View construction, HTML rendering, and byte delivery receive a read-only validate.Result and cannot alter validation assessment or blocked-snapshot gating."
+  because  = "Payload construction, HTML rendering, and byte delivery receive read-only validate.Result values and cannot alter validation assessment or blocked-snapshot gating."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.diagram_plan
 }
 
 influence {
-  from     = [dp.diagram_arg_parser, dp.embedded_html_renderer, dp.buffered_diagram_sink]
-  to       = fr.build_diagram_view_model
+  from     = [dp.embedded_html_renderer, dp.buffered_diagram_sink]
+  to       = fr.build_workbench_payload
   effect   = "none"
-  because  = "diagram.Build accepts only validate.Result (not raw CLI output flags), and neither the templates nor the byte sink compute or mutate view-model data."
+  because  = "diagram.Build accepts only the per-context validate.Result values and the request echo, and neither the embedded page nor the byte sink computes or mutates payload data."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.diagram_plan
@@ -420,7 +462,7 @@ influence {
   from     = [dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink]
   to       = fr.render_diagram_html
   effect   = "none"
-  because  = "diagram.Render accepts only a pure diagram.Page and io.Writer; CLI parsing, snapshot bridging, and output delivery do not change template rendering rules."
+  because  = "diagram.Render accepts only a finished payload value and io.Writer; CLI parsing, snapshot bridging, and output delivery do not change the embedding or client rules."
   under    = workload.semantic_changes
   holds_if = [assumption.fixed_stage_contracts]
   cites    = source.diagram_plan
@@ -430,7 +472,7 @@ influence {
   from     = [dp.diagram_assessment_bridge, dp.diagram_view_builder, dp.embedded_html_renderer]
   to       = fr.deliver_diagram_bytes
   effect   = "none"
-  because  = "The buffered sink treats the rendered HTML as opaque bytes and does not inspect validation results, view-model structs, or template structure."
+  because  = "The buffered sink treats the rendered HTML as opaque bytes and does not inspect validation results, payload values, or page structure."
   under    = workload.semantic_changes
   holds_if = [assumption.fixed_stage_contracts]
   cites    = source.diagram_plan
@@ -442,208 +484,514 @@ expect "level2b_diagram_decoupled" {
   order          = [dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.diagram_view_builder, dp.embedded_html_renderer, dp.buffered_diagram_sink]
   basis          = "source"
   under          = workload.semantic_changes
-  cites          = source.diagram_plan
+  cites          = [source.diagram_plan, source.workbench_plan]
 }
 
 # ---------------------------------------------------------------------------
 # Level 3B: Children of DP3.3 (diagram_view_builder)
 # ---------------------------------------------------------------------------
 
-fr "build_core_tab_views" {
+fr "project_model_records" {
   alias      = "FR3.3.1"
   parent     = dp.diagram_view_builder
   need       = [need.visual_design_diagram]
-  statement  = "Build shared builder indexes, hierarchy numbers, home-row anchors, record lists, sibling/master matrices, owner views, health/open/next-step summaries, and guide content for the core reader tabs."
+  statement  = "Project every declared model record, hierarchy number, and active and leaf ID set into plain JSON-tagged records without computing any assessment."
   bounded_by = [constraint.no_derived_logic_in_presentation]
-  cites      = [source.diagram_plan, source.systems_plan]
+  cites      = [source.diagram_plan, source.workbench_plan]
 
-  criterion "complete_core_tab_views" {
-    statement      = "Every declared record receives one home-row anchor, hierarchy numbers follow sibling-set order, matrices read cells via the assessment accessor, absent sections produce one gap tag, and open items surface the next step on the Start tab."
-    metric         = "core tab view mappers deterministically populate Start, Business, Product, Architecture, Engineering, Risks, and Guide views from validate.Result with exact anchors and gap labels"
+  criterion "faithful_record_projection" {
+    statement      = "Every declared record kind of the model appears once in the payload with its source file, references kept as IDs, hierarchy numbers following sibling-set order, and the active and leaf FR and DP ID sets; no link or field is invented."
+    metric         = "the payload record sets equal the resolved model records for every declared kind with hierarchy numbers and ID sets in sibling-set order"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
-    allocated_from = fr.build_diagram_view_model.criterion.complete_pure_view_model
+    allocated_from = fr.build_workbench_payload.criterion.complete_deterministic_payload
     origin         = "proposed"
-    cites          = [source.diagram_plan, source.systems_plan]
+    cites          = [source.diagram_plan, source.workbench_plan]
   }
 }
 
-fr "build_trace_map" {
+fr "build_context_snapshots" {
   alias      = "FR3.3.2"
   parent     = dp.diagram_view_builder
-  need       = [need.visual_design_diagram]
-  statement  = "Lay out the deterministic five-column static SVG trace map and select the default per-DP change-impact view, drawing influence curves only for the selected DP with non-overlapping boxes."
-  bounded_by = [constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
-  cites      = [source.diagram_plan, source.systems_plan]
+  need       = [need.visual_design_diagram, need.systems_engineering_views]
+  statement  = "Build one assessment snapshot for the unconditional context and one for each declared operating context, deriving every design fact in Go from that context's validate.Result."
+  bounded_by = [constraint.no_derived_logic_in_presentation, constraint.not_sysml]
+  cites      = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 
-  criterion "readable_deterministic_trace_map" {
-    statement      = "Trace map places needs, leaf FRs, leaf DPs, modules/PVs, and scenarios at non-overlapping integer coordinates, attaches edges to box borders, and draws cross-influence edges only for the selected or default impact DP."
-    metric         = "static SVG trace map has zero overlapping boxes, border-connected edges, deterministic coordinates, and single-DP influence filtering"
+  criterion "one_derived_snapshot_per_context" {
+    statement      = "The payload holds exactly one snapshot for the unconditional context plus one per declared context, each carrying the matrices, classifications, cycles, junction kinds (uncoupled S, decoupled C, coupled F, unresolved ?), design orders, cell counts, impacts, verified criteria, findings with counts, and inherited needs of that context's assessment, with ? never recorded as 0."
+    metric         = "snapshot count equals the number of declared contexts plus one and each snapshot equals the assessment of its context"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
-    allocated_from = fr.build_diagram_view_model.criterion.complete_pure_view_model
+    allocated_from = fr.build_workbench_payload.criterion.complete_deterministic_payload
     origin         = "proposed"
-    cites          = [source.diagram_plan, source.systems_plan]
+    cites          = [source.diagram_plan, source.systems_plan, source.workbench_plan]
   }
 }
 
-fr "build_systems_diagrams" {
+fr "build_navigation_presets" {
   alias      = "FR3.3.3"
   parent     = dp.diagram_view_builder
-  need       = [need.systems_engineering_views]
-  statement  = "Build all fourteen standard systems engineering diagrams (D1-D14), their plain-English explanations, accessible matrix/tree/graph primitives, and the Systems Engineering tab index from the same assessed snapshot and builder indexes."
-  bounded_by = [constraint.no_derived_logic_in_presentation, constraint.not_sysml, constraint.self_contained_accessible_html]
-  cites      = source.systems_plan
+  need       = [need.visual_design_diagram]
+  statement  = "Generate the navigation presets and guide text from the model and the request: tree branch filters, requirement-diagram focus presets, decision source-file filters, matrix scopes, finding-code meaning and action, default context, tool version, profile, and candidate."
+  bounded_by = [constraint.no_derived_logic_in_presentation]
+  cites      = [source.workbench_plan]
 
-  criterion "complete_systems_engineering_views" {
-    statement      = "All fourteen diagrams (D1-D14) build purely from declared links and assessment results, include plain-English What/How/Who explanations, split oversized grids without data loss, and link from one Systems Engineering tab index."
-    metric         = "systems engineering subsystem builds all 14 explained, gap-aware views and tab index deterministically without undeclared links"
+  criterion "generalized_navigation_presets" {
+    statement      = "The payload offers one branch filter per top-level FR branch, a Coupled cycle focus only when a snapshot reports a cycle plus one focus per top-level branch and a Single FR focus, one decision filter per source file, matrix scopes in sibling-set hierarchy order, a guide entry for every finding code, and no model-specific literal text."
+    metric         = "navigation presets derive entirely from the declared model, the snapshots, and the request with no hard-coded model names"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
-    allocated_from = fr.build_diagram_view_model.criterion.complete_pure_view_model
+    allocated_from = fr.build_workbench_payload.criterion.complete_deterministic_payload
     origin         = "proposed"
-    cites          = source.systems_plan
+    cites          = [source.workbench_plan]
   }
 }
 
-dp "core_views_builder" {
+dp "model_records_projector" {
   alias          = "DP3.3.1"
-  controls       = [fr.build_core_tab_views]
-  responsibility = "Initialize the shared builder lookup indexes (aliases, anchors, effective needs, hierarchy numbers, scopes, impacts) and map validate.Result into the core reader tab structs."
+  controls       = [fr.project_model_records]
+  responsibility = "Project the resolved Graph and selection into plain JSON-tagged record structs, hierarchy numbers, and active and leaf ID sets in records.go, with references kept as IDs and a stable order."
   decision       = "selected"
-  owns_state     = [state.core_view_model]
-  reads_state    = [state.build_version, state.bridged_result]
+  owns_state     = [state.model_records_payload]
+  reads_state    = [state.bridged_result]
   holds_if       = [assumption.read_only_downstream]
-  cites          = [source.diagram_plan, source.systems_plan]
+  cites          = [source.diagram_plan, source.workbench_plan]
 }
 
-dp "trace_map_builder" {
+dp "context_snapshot_builder" {
   alias          = "DP3.3.2"
-  controls       = [fr.build_trace_map]
-  responsibility = "Compute integer-coordinate five-column SVG trace-map geometry and default impact selection from the master impact sets and effective needs."
+  controls       = [fr.build_context_snapshots]
+  responsibility = "Map each operating context's validate.Result and Snapshot into one JSON-tagged snapshot in snapshots.go, reading matrix cells through the assessment accessor and deriving junction kinds, design orders, cell counts, impacts, verified criteria, findings, and inherited needs."
   decision       = "selected"
-  owns_state     = [state.trace_map_geometry]
-  reads_state    = [state.core_view_model]
+  owns_state     = [state.context_snapshots]
+  reads_state    = [state.bridged_result, state.model_records_payload]
   holds_if       = [assumption.read_only_downstream]
-  cites          = [source.diagram_plan, source.systems_plan]
+  cites          = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }
 
-dp "systems_diagrams_subsystem" {
+dp "navigation_guide_builder" {
   alias          = "DP3.3.3"
-  controls       = [fr.build_systems_diagrams]
-  responsibility = "Compose the fixed plain-English diagram catalog, accessible GridMatrix with size guard, tree and graph layout engines, fourteen independent SE diagram builders, and the Systems tab index."
+  controls       = [fr.build_navigation_presets]
+  responsibility = "Derive navigation presets and fixed finding-code guide text in navigation.go from the projected records, the snapshots, and the request echo, with the default context, tool version, profile, and candidate."
   decision       = "selected"
-  bounded_by     = [constraint.no_derived_logic_in_presentation, constraint.not_sysml]
+  owns_state     = [state.navigation_presets]
+  reads_state    = [state.build_version, state.diagram_request, state.model_records_payload, state.context_snapshots]
   holds_if       = [assumption.read_only_downstream]
-  cites          = source.systems_plan
+  cites          = [source.workbench_plan]
 }
 
-pv "pv_core_views_builder" {
+pv "pv_model_records_projector" {
   alias    = "PV3.3.1"
-  realizes = [dp.core_views_builder]
-  kind     = "go_files"
-  address  = "internal/diagram (build.go, lists.go, matrix.go, sections.go, facts.go, views.go, presentation.go)"
-  cites    = [source.diagram_plan, source.systems_plan]
+  realizes = [dp.model_records_projector]
+  kind     = "go_file"
+  address  = "internal/diagram/records.go"
+  cites    = [source.diagram_plan, source.workbench_plan]
 }
 
-pv "pv_trace_map_builder" {
+pv "pv_context_snapshot_builder" {
   alias    = "PV3.3.2"
-  realizes = [dp.trace_map_builder]
+  realizes = [dp.context_snapshot_builder]
   kind     = "go_file"
-  address  = "internal/diagram/layout.go:buildTraceMap; internal/diagram/build.go:defaultImpact"
-  cites    = [source.diagram_plan, source.systems_plan]
+  address  = "internal/diagram/snapshots.go"
+  cites    = [source.diagram_plan, source.workbench_plan]
+}
+
+pv "pv_navigation_guide_builder" {
+  alias    = "PV3.3.3"
+  realizes = [dp.navigation_guide_builder]
+  kind     = "go_file"
+  address  = "internal/diagram/navigation.go"
+  cites    = source.workbench_plan
 }
 
 # Level 3B coupling matrix (FR3.3.1-FR3.3.3 x DP3.3.1-DP3.3.3) -> decoupled: DP3.3.1, DP3.3.2, DP3.3.3
 
 influence {
-  from             = [dp.core_views_builder]
-  to               = fr.build_core_tab_views
+  from             = [dp.model_records_projector]
+  to               = fr.project_model_records
   effect           = "material"
-  mechanism        = "The core views builder directly constructs the builder indexes, home rows, matrices, lists, and health summaries."
+  mechanism        = "The records projector directly determines which records, hierarchy numbers, and ID sets enter the payload."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.diagram_plan
+  cites            = source.workbench_plan
 }
 
 influence {
-  from             = [dp.trace_map_builder]
-  to               = fr.build_trace_map
+  from             = [dp.context_snapshot_builder]
+  to               = fr.build_context_snapshots
   effect           = "material"
-  mechanism        = "The trace map layout algorithm directly determines box coordinates, curves, and default-impact edge selection."
+  mechanism        = "The snapshot builder directly derives the matrices, classifications, junction kinds, impacts, and findings of each operating context."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = [source.diagram_plan, source.systems_plan]
+  cites            = [source.systems_plan, source.workbench_plan]
+}
+
+influence {
+  from             = [dp.navigation_guide_builder]
+  to               = fr.build_navigation_presets
+  effect           = "material"
+  mechanism        = "The navigation builder directly determines the filter and focus presets, guide text, and default context."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from             = [dp.model_records_projector]
+  to               = fr.build_context_snapshots
+  effect           = "material"
+  mechanism        = "Snapshots refer to matrices, impacts, and findings by the record IDs and hierarchy numbers that the records projector emits."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from             = [dp.model_records_projector]
+  to               = fr.build_navigation_presets
+  effect           = "material"
+  mechanism        = "Branch filters, focus presets, source-file filters, and scopes derive from the projected top-level branches, source files, and hierarchy order."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from             = [dp.context_snapshot_builder]
+  to               = fr.build_navigation_presets
+  effect           = "material"
+  mechanism        = "The Coupled cycle focus preset exists only when a snapshot scope reports a cycle, and guide entries cover the finding codes present in the snapshots."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from     = [dp.context_snapshot_builder, dp.navigation_guide_builder]
+  to       = fr.project_model_records
+  effect   = "none"
+  because  = "The records projector reads only the resolved Graph and selection and is built before snapshots and navigation presets, which never alter projected records."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_plan
+}
+
+influence {
+  from     = [dp.navigation_guide_builder]
+  to       = fr.build_context_snapshots
+  effect   = "none"
+  because  = "Snapshots are derived from each context's assessment and the projected records alone; navigation presets are derived afterwards and never alter them."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_plan
+}
+
+expect "level3b_diagram_views_decoupled" {
+  scope          = dp.diagram_view_builder
+  classification = "decoupled"
+  order          = [dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder]
+  basis          = "source"
+  under          = workload.semantic_changes
+  cites          = [source.diagram_plan, source.workbench_plan]
+}
+
+# ---------------------------------------------------------------------------
+# Level 3C: Children of DP3.4 (embedded_html_renderer)
+# ---------------------------------------------------------------------------
+
+fr "embed_workbench_payload" {
+  alias      = "FR3.4.1"
+  parent     = dp.embedded_html_renderer
+  need       = [need.visual_design_diagram]
+  statement  = "Embed the payload, the inline stylesheet, and the inline app script into one HTML document with a noscript notice and the generator tag, escaping model text so that no model string can end or open an element."
+  bounded_by = [constraint.go_native_hcl, constraint.self_contained_accessible_html]
+  cites      = [source.diagram_plan, source.workbench_plan]
+
+  criterion "deterministic_escaped_payload_document" {
+    statement      = "Identical payloads yield identical document bytes; the JSON element escapes <, >, &, U+2028, and U+2029 so a model string such as '</script>' cannot terminate it; the document has zero external references, no timestamps, a noscript notice, and the generator meta tag with the tool version."
+    metric         = "embedded document is byte-deterministic, injection-safe in JSON-in-script position, and free of network references"
+    op             = "=="
+    value          = true
+    under          = workload.semantic_changes
+    allocated_from = fr.render_diagram_html.criterion.self_contained_escaped_accessible_page
+    origin         = "proposed"
+    cites          = [source.diagram_plan, source.workbench_plan]
+  }
+}
+
+fr "render_workbench_shell" {
+  alias      = "FR3.4.2"
+  parent     = dp.embedded_html_renderer
+  need       = [need.visual_design_diagram]
+  statement  = "Provide the workbench frame: a rail of registered views, URL hash routing, a command palette over payload records, an inspector drawer with back stack, a guide modal, an operating-context switcher, assessed-JSON export, print, and keyboard shortcuts."
+  bounded_by = [constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
+  cites      = [source.workbench_plan]
+
+  criterion "keyboard_navigable_shell" {
+    statement      = "Every view, the palette, the inspector, the guide, and the context switcher are reachable by keyboard (keys 1-7, Cmd/Ctrl+K, /, ?, Esc); the hash route restores view, context, and inspector target; switching context swaps to that context's payload snapshot without recomputation; export writes the assessed JSON from the payload; print uses the print stylesheet."
+    metric         = "workbench shell operations are keyboard reachable and restore state from the URL hash while computing no design facts"
+    op             = "=="
+    value          = true
+    under          = workload.semantic_changes
+    allocated_from = fr.render_diagram_html.criterion.self_contained_escaped_accessible_page
+    origin         = "proposed"
+    cites          = [source.workbench_plan]
+  }
+}
+
+fr "render_workbench_views" {
+  alias      = "FR3.4.3"
+  parent     = dp.embedded_html_renderer
+  need       = [need.visual_design_diagram]
+  statement  = "Render the Overview, Domain Board, Requirements Tree, Design Matrix, Decisions, and Risks and Findings views from the active snapshot, indexing, filtering, searching, and laying out only what the payload delivers."
+  bounded_by = [constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
+  cites      = [source.workbench_plan]
+
+  criterion "six_payload_faithful_views" {
+    statement      = "Six views render only payload facts: the Design Matrix offers modes fr_dp, ca_fr, and dp_mod with scope, depth, display, row filter, and impact DP; every filter option comes from the navigation presets; counts shown equal the payload counts; unknown cells display ? and never 0; and no link is invented."
+    metric         = "count of workbench views that render solely from payload facts with ? preserved"
+    op             = "=="
+    value          = 6
+    unit           = "views"
+    under          = workload.semantic_changes
+    allocated_from = fr.render_diagram_html.criterion.self_contained_escaped_accessible_page
+    origin         = "proposed"
+    cites          = [source.workbench_plan]
+  }
+}
+
+fr "build_systems_diagrams" {
+  alias      = "FR3.4.4"
+  parent     = dp.embedded_html_renderer
+  need       = [need.systems_engineering_views]
+  statement  = "Render the six systems engineering diagrams (requirement diagram, functional decomposition tree, requirements traceability matrix, module structure, measures tree, and module junction), their plain-English explanations, and the shared pan, zoom, and export canvas from the payload."
+  bounded_by = [constraint.no_derived_logic_in_presentation, constraint.not_sysml, constraint.self_contained_accessible_html]
+  cites      = [source.systems_plan, source.workbench_plan]
+
+  criterion "complete_systems_engineering_views" {
+    statement      = "All six diagrams build purely from declared payload facts, include plain-English What/How/Who explanations, and appear as segmented tabs of one canvas."
+    metric         = "systems engineering subsystem renders all six explained, gap-aware views deterministically from the payload without undeclared links"
+    op             = "=="
+    value          = true
+    under          = workload.semantic_changes
+    allocated_from = fr.render_diagram_html.criterion.self_contained_escaped_accessible_page
+    origin         = "proposed"
+    cites          = [source.systems_plan, source.workbench_plan]
+  }
+}
+
+dp "payload_embedder" {
+  alias          = "DP3.4.1"
+  controls       = [fr.embed_workbench_payload]
+  responsibility = "Assemble the HTML document from the embedded workbench.html.tmpl in render.go: generator meta tag with the tool version, noscript notice, inline workbench.css, the payload as one JSON element with HTML-significant characters escaped, and the inline workbench.js, with a stable key order."
+  decision       = "selected"
+  owns_state     = [state.embedded_payload_document, state.rendered_html_bytes]
+  reads_state    = [state.build_version, state.model_records_payload, state.context_snapshots, state.navigation_presets]
+  bounded_by     = [constraint.go_native_hcl, constraint.self_contained_accessible_html]
+  holds_if       = [assumption.read_only_downstream]
+  cites          = [source.diagram_plan, source.workbench_plan]
+}
+
+dp "workbench_shell" {
+  alias          = "DP3.4.2"
+  controls       = [fr.render_workbench_shell]
+  responsibility = "Provide the generic app frame in workbench.js and workbench.css: a view registry that builds the rail and number shortcuts, hash routing, command palette, inspector with back stack, guide modal, context switcher, assessed-JSON export, and print stylesheet."
+  decision       = "selected"
+  owns_state     = [state.workbench_shell_state]
+  reads_state    = [state.embedded_payload_document, state.navigation_presets]
+  bounded_by     = [constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
+  holds_if       = [assumption.read_only_downstream]
+  cites          = [source.workbench_plan]
+}
+
+dp "workbench_views" {
+  alias          = "DP3.4.3"
+  controls       = [fr.render_workbench_views]
+  responsibility = "Register the Overview, Domain Board, Requirements Tree, Design Matrix, Decisions, and Risks and Findings renderers, each reading the active snapshot and navigation presets and keeping its own selection state."
+  decision       = "selected"
+  owns_state     = [state.workbench_view_state]
+  reads_state    = [state.embedded_payload_document, state.workbench_shell_state, state.navigation_presets]
+  bounded_by     = [constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
+  holds_if       = [assumption.read_only_downstream]
+  cites          = [source.workbench_plan]
+}
+
+dp "systems_diagrams_subsystem" {
+  alias          = "DP3.4.4"
+  controls       = [fr.build_systems_diagrams]
+  responsibility = "Compose the fixed plain-English diagram catalog, the tree and graph layout engines, the six independent SE diagram builders, and the shared pan/zoom/export canvas in the client script."
+  decision       = "selected"
+  reads_state    = [state.embedded_payload_document, state.workbench_shell_state]
+  bounded_by     = [constraint.no_derived_logic_in_presentation, constraint.not_sysml, constraint.self_contained_accessible_html]
+  holds_if       = [assumption.read_only_downstream]
+  cites          = [source.systems_plan, source.workbench_plan]
+}
+
+pv "pv_payload_embedder" {
+  alias    = "PV3.4.1"
+  realizes = [dp.payload_embedder]
+  kind     = "go_templates_embed"
+  address  = "internal/diagram/render.go; internal/diagram/assets/workbench.html.tmpl"
+  cites    = [source.diagram_plan, source.workbench_plan]
+}
+
+pv "pv_workbench_shell" {
+  alias    = "PV3.4.2"
+  realizes = [dp.workbench_shell]
+  kind     = "js_css_files"
+  address  = "internal/diagram/assets/workbench.js:openInspector,closeInspector,syncHash,applyHash,render,renderCmdResults,exportModelJson; internal/diagram/assets/workbench.css"
+  cites    = [source.workbench_plan]
+}
+
+pv "pv_workbench_views" {
+  alias    = "PV3.4.3"
+  realizes = [dp.workbench_views]
+  kind     = "js_file"
+  address  = "internal/diagram/assets/workbench.js:renderOverview,renderBoard,renderTreeView,renderMatrixView,renderDecisions,renderRisks"
+  cites    = [source.workbench_plan]
+}
+
+# Level 3C coupling matrix (FR3.4.1-FR3.4.4 x DP3.4.1-DP3.4.4) -> decoupled: DP3.4.1, DP3.4.2, DP3.4.3, DP3.4.4
+
+influence {
+  from             = [dp.payload_embedder]
+  to               = fr.embed_workbench_payload
+  effect           = "material"
+  mechanism        = "The embedder directly determines the document skeleton, JSON escaping, and byte stability."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from             = [dp.workbench_shell]
+  to               = fr.render_workbench_shell
+  effect           = "material"
+  mechanism        = "The shell directly governs routing, palette, inspector, guide, context switching, export, print, and shortcuts."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from             = [dp.workbench_views]
+  to               = fr.render_workbench_views
+  effect           = "material"
+  mechanism        = "The view renderers directly determine what each of the six views shows and how it filters."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
 }
 
 influence {
   from             = [dp.systems_diagrams_subsystem]
   to               = fr.build_systems_diagrams
   effect           = "material"
-  mechanism        = "The systems engineering subsystem directly builds all fourteen SE diagrams, explanations, layouts, and the Systems tab index."
+  mechanism        = "The systems engineering subsystem directly builds the six SE diagrams, their explanations, layouts, and the shared canvas."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.systems_plan
+  cites            = [source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from             = [dp.core_views_builder]
-  to               = fr.build_trace_map
+  from             = [dp.payload_embedder]
+  to               = fr.render_workbench_shell
   effect           = "material"
-  mechanism        = "The trace map reads effective needs, home-row anchors, and master impact sets indexed by the core views builder."
+  mechanism        = "The shell reads the parsed payload (records for the palette and inspector, snapshots for the context switcher, presets for the guide) that the embedder delivers."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = [source.diagram_plan, source.systems_plan]
+  cites            = source.workbench_plan
 }
 
 influence {
-  from             = [dp.core_views_builder]
+  from             = [dp.payload_embedder]
+  to               = fr.render_workbench_views
+  effect           = "material"
+  mechanism        = "Every view reads the parsed payload that the embedder delivers; a wrongly escaped or split payload leaves the views without data."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from             = [dp.payload_embedder]
   to               = fr.build_systems_diagrams
   effect           = "material"
-  mechanism        = "The systems engineering subsystem reads shared builder indexes (numbers, anchors, effective needs, impacts, scopes) and page.Matrices (for D1) built by the core views builder."
+  mechanism        = "The SE diagram builders read the parsed payload that the embedder delivers."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.systems_plan
+  cites            = source.workbench_plan
 }
 
 influence {
-  from     = [dp.trace_map_builder, dp.systems_diagrams_subsystem]
-  to       = fr.build_core_tab_views
+  from             = [dp.workbench_shell]
+  to               = fr.render_workbench_views
+  effect           = "material"
+  mechanism        = "The shell mounts each registered view, holds the active context and route that views read, and supplies the inspector that view elements open."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from             = [dp.workbench_shell]
+  to               = fr.build_systems_diagrams
+  effect           = "material"
+  mechanism        = "The SE canvas registers as a view, receives the active context and route, and opens the inspector through the shell."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from     = [dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem]
+  to       = fr.embed_workbench_payload
   effect   = "none"
-  because  = "Both the trace map and the systems engineering subsystem run after core view construction and never mutate core builder indexes or core tab views."
+  because  = "The embedder serializes whatever payload it is given and inlines the script as opaque text, independent of what the client does with it."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
+  cites    = source.workbench_plan
+}
+
+influence {
+  from     = [dp.workbench_views, dp.systems_diagrams_subsystem]
+  to       = fr.render_workbench_shell
+  effect   = "none"
+  because  = "The shell iterates a view registry and never reads view internals, so adding or changing a registered view does not change the rail, routing, palette, inspector, or guide."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_plan
 }
 
 influence {
   from     = [dp.systems_diagrams_subsystem]
-  to       = fr.build_trace_map
+  to       = fr.render_workbench_views
   effect   = "none"
-  because  = "buildTraceMap consumes only validate.Result, Impacts, effective needs, and DefaultImpact and never reads Page.Systems."
+  because  = "The six workbench views and the SE diagram view are independent registered views that read the payload and shell state but not each other's output."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
+  cites    = source.workbench_plan
 }
 
 influence {
-  from     = [dp.trace_map_builder]
+  from     = [dp.workbench_views]
   to       = fr.build_systems_diagrams
   effect   = "none"
-  because  = "b.systems(page) runs before buildTraceMap and does not read Page.Map or DefaultImpact."
+  because  = "The SE diagram builders and canvas read the payload and shell services directly and do not read the output or selection state of the six workbench views."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
+  cites    = source.workbench_plan
 }
 
-expect "level3b_diagram_views_decoupled" {
-  scope          = dp.diagram_view_builder
+expect "level3c_workbench_renderer_decoupled" {
+  scope          = dp.embedded_html_renderer
   classification = "decoupled"
-  order          = [dp.core_views_builder, dp.trace_map_builder, dp.systems_diagrams_subsystem]
+  order          = [dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.systems_diagrams_subsystem]
   basis          = "source"
   under          = workload.semantic_changes
-  cites          = source.systems_plan
+  cites          = [source.diagram_plan, source.workbench_plan]
 }

@@ -1,52 +1,26 @@
-# Cross-branch leaf-to-leaf influences resolving the 31 x 31 master matrix
+# Cross-branch leaf-to-leaf influences resolving the 25 x 25 master matrix
 # under workload.semantic_changes.
 #
 # Sibling-scope cells are declared in design.ad.hcl, validate.ad.hcl,
 # diagram.ad.hcl, and systems.ad.hcl. This file declares every cross-branch
 # leaf pair (both material causal dependencies and justified zeros) so that
 # the master matrix contains no implicit unknowns and every shared-state pair
-# has an explicit influence assessment.
+# has an explicit influence assessment. Leaf pairs that share a sibling set
+# (for example the three payload builders) are declared with that set.
+#
+# The workbench reads only the embedded payload, so no validation or
+# diagram-pipeline DP acts directly on a client-side leaf: its effect arrives
+# through the payload records, snapshots, and navigation presets.
 
 # ---------------------------------------------------------------------------
 # 1. fr.report_version (Scope A: dp.command_router)
 # ---------------------------------------------------------------------------
 
 influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.report_version
   effect   = "none"
-  because  = "The version handler prints main.buildVersion and exits without invoking any validation, diagram, or systems engineering package."
+  because  = "The version handler prints main.buildVersion and exits without invoking any validation, diagram, payload, or workbench package."
   under    = workload.semantic_changes
   holds_if = [assumption.fixed_stage_contracts]
   cites    = source.axiomatic_design_doc
@@ -57,37 +31,7 @@ influence {
 # ---------------------------------------------------------------------------
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.version_handler, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.select_and_parse_source
   effect   = "none"
   because  = "File selection and restricted HCL syntax parsing depend only on the input path and pinned expression profile, never on version identity or downstream stages."
@@ -97,37 +41,7 @@ influence {
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.version_handler, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.decode_and_resolve_graph
   effect   = "none"
   because  = "Schema decoding and typed graph resolution operate solely on parsed syntax units under the pinned core/1 schema, independent of tool version and downstream consumers."
@@ -151,33 +65,7 @@ influence {
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.version_handler, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.select_snapshot
   effect   = "none"
   because  = "Snapshot selection depends only on the resolved graph and requested candidate/context, never on build version or diagram packages."
@@ -197,33 +85,7 @@ influence {
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.version_handler, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.assess_core
   effect   = "none"
   because  = "Core assessment operates solely on the selected Snapshot and never reads build version or diagram presentation packages."
@@ -243,33 +105,7 @@ influence {
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.version_handler, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.assess_attachments
   effect   = "none"
   because  = "Owner assessment inspects only the manifest, attachment envelopes, and core snapshot without depending on build version or diagram packages."
@@ -299,210 +135,51 @@ influence {
 }
 
 influence {
-  from = [
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.deliver_validation_report
   effect   = "none"
-  because  = "Validation composition and text reporting do not import or depend on any diagram or systems engineering package."
+  because  = "Validation composition and text reporting do not import or depend on any diagram, payload, or workbench package."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.diagram_plan
 }
 
 # ---------------------------------------------------------------------------
-# 8-11. Diagram outer leaves (Scope D: dp.diagram_pipeline)
+# 8-10. Diagram outer leaves (Scope D: dp.diagram_pipeline)
 # ---------------------------------------------------------------------------
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.parse_diagram_request
   effect   = "none"
-  because  = "Diagram CLI argument parsing runs before any file access, validation stage, or diagram builder."
+  because  = "Diagram CLI argument parsing runs before any file access, validation stage, payload builder, or workbench code."
   under    = workload.semantic_changes
   holds_if = [assumption.fixed_stage_contracts]
   cites    = source.diagram_plan
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-  ]
+  from             = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter]
   to               = fr.bridge_validated_snapshot
   effect           = "material"
-  mechanism        = "runDiagram calls validate.Run (exercising admission, selection, assessment, owners, composition, and tool version) and delegates blocked core diagnostics to report.Render."
+  mechanism        = "runDiagram calls validate.Run for every operating context (exercising admission, selection, assessment, owners, composition, and tool version) and delegates the requested context's blocked core diagnostics to report.Render."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.diagram_plan
+  cites            = [source.diagram_plan, source.workbench_plan]
 }
 
 influence {
-  from = [
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.bridge_validated_snapshot
   effect   = "none"
-  because  = "View-model and SE diagram builders run strictly after snapshot gating and never alter validate.Run or blocked-assessment diagnostics."
+  because  = "Payload builders and the client workbench run strictly after snapshot gating and never alter validate.Run or blocked-assessment diagnostics."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.diagram_plan
 }
 
 influence {
-  from = [
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
-  to               = fr.render_diagram_html
-  effect           = "material"
-  mechanism        = "The embedded HTML templates directly read the Page structs, trace map SVG, fixed SE text, GridMatrix tables, tree/graph SVGs, SE index cards, and all fourteen SE view structs."
-  mechanism_source = "source"
-  under            = workload.semantic_changes
-  cites            = [source.diagram_plan, source.systems_plan]
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-  ]
-  to       = fr.render_diagram_html
-  effect   = "none"
-  because  = "diagram.Render accepts only a plain diagram.Page value and io.Writer, with no direct dependency on version injection or validation pipeline internals."
-  under    = workload.semantic_changes
-  holds_if = [assumption.fixed_stage_contracts]
-  cites    = source.diagram_plan
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.deliver_diagram_bytes
   effect   = "none"
   because  = "deliverDiagram treats the rendered HTML buffer as opaque bytes and depends only on the output path from diagram_arg_parser."
@@ -512,838 +189,304 @@ influence {
 }
 
 # ---------------------------------------------------------------------------
-# 12-13. Core view builder & trace map leaves (Scope E: dp.diagram_view_builder)
+# 11-13. Payload builder leaves (Scope E: dp.diagram_view_builder)
 # ---------------------------------------------------------------------------
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.diagram_assessment_bridge,
-  ]
-  to               = fr.build_core_tab_views
+  from             = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.diagram_assessment_bridge]
+  to               = fr.project_model_records
   effect           = "material"
-  mechanism        = "newBuilder and core tab mappers read ToolVersion, source file paths, resolved graph records, Snapshot, Scopes, Candidates, Impacts, Owners, and Findings from the bridged validate.Result."
+  mechanism        = "The records projection reads source file paths, resolved graph records, and the selected candidate's active and leaf sets from the bridged validate.Result."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = [source.diagram_plan, source.systems_plan]
+  cites            = [source.diagram_plan, source.workbench_plan]
 }
 
 influence {
-  from = [
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
-  to       = fr.build_core_tab_views
+  from     = [dp.version_handler, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
+  to       = fr.project_model_records
   effect   = "none"
-  because  = "Core tab mappers do not read text report formatting, CLI output paths, HTML templates, byte delivery, or downstream SE diagram views."
+  because  = "The records projection copies declared records and hierarchy numbers and does not read the tool version, assessment results, owner outcomes, report formatting, CLI paths, or any client-side code."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = [source.diagram_plan, source.systems_plan]
+  cites    = [source.diagram_plan, source.workbench_plan]
 }
 
 influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-  ]
-  to               = fr.build_trace_map
+  from             = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_assessment_bridge]
+  to               = fr.build_context_snapshots
   effect           = "material"
-  mechanism        = "buildTraceMap derives five-column SVG nodes and selected-DP influence curves from active leaf entities, effective needs, and master impact sets in the bridged Result."
+  mechanism        = "Each snapshot is derived from the per-context validate.Result: input and syntax findings, the selected Snapshot, scopes, candidates, impacts, owner outcomes, and the profile-mapped, sorted composed findings."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = [source.diagram_plan, source.systems_plan]
+  cites            = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
-  to       = fr.build_trace_map
+  from     = [dp.version_handler, dp.diagram_arg_parser, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
+  to       = fr.build_context_snapshots
   effect   = "none"
-  because  = "The trace map layout reads only active core model links and master impact sets, independent of tool version, attachment owners, text/HTML rendering, and SE diagrams."
+  because  = "Snapshots read only each context's validate.Result and the projected records, independent of version identity, CLI paths, byte delivery, and client-side code."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = [source.diagram_plan, source.systems_plan]
+  cites    = [source.diagram_plan, source.workbench_plan]
+}
+
+influence {
+  from             = [dp.version_handler, dp.diagram_arg_parser]
+  to               = fr.build_navigation_presets
+  effect           = "material"
+  mechanism        = "Navigation data records the tool version, the profile and candidate, and the requested context that becomes the initially active snapshot."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from     = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
+  to       = fr.build_navigation_presets
+  effect   = "none"
+  because  = "Navigation presets read only the projected records, the context snapshots, and the request echo; validation stages and client code do not feed them directly."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_plan
 }
 
 # ---------------------------------------------------------------------------
-# 14-17. SE primitives & tab index leaves (Scope F: dp.systems_diagrams_subsystem)
+# 14-16. Workbench renderer leaves (Scope F: dp.embedded_html_renderer)
 # ---------------------------------------------------------------------------
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from             = [dp.version_handler]
+  to               = fr.embed_workbench_payload
+  effect           = "material"
+  mechanism        = "The document template writes the tool version into the generator meta tag."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = [source.diagram_plan, source.workbench_plan]
+}
+
+influence {
+  from     = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
+  to       = fr.embed_workbench_payload
+  effect   = "none"
+  because  = "The embedder serializes any payload value with the same escaping and inlines the script as opaque text, so payload content, validation stages, CLI parsing, and the contents of the client script do not change the embedding rules."
+  under    = workload.semantic_changes
+  holds_if = [assumption.fixed_stage_contracts]
+  cites    = source.workbench_plan
+}
+
+influence {
+  from             = [dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder]
+  to               = fr.render_workbench_shell
+  effect           = "material"
+  mechanism        = "The palette and inspector index payload records, the context switcher lists and swaps payload snapshots, and the guide modal and brand read the navigation presets."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
+  to       = fr.render_workbench_shell
+  effect   = "none"
+  because  = "The shell reads only the embedded payload and its own registry; validation stages, CLI parsing, byte delivery, and registered diagram code reach it only through the payload."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_plan
+}
+
+influence {
+  from             = [dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder]
+  to               = fr.render_workbench_views
+  effect           = "material"
+  mechanism        = "Each view renders payload records and the active snapshot, and builds its filters (branch, scope, source file) from the navigation presets."
+  mechanism_source = "source"
+  under            = workload.semantic_changes
+  cites            = source.workbench_plan
+}
+
+influence {
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
+  to       = fr.render_workbench_views
+  effect   = "none"
+  because  = "The six views read only the embedded payload and shell services, never validation stages, CLI parsing, byte delivery, or the SE diagram code."
+  under    = workload.semantic_changes
+  holds_if = [assumption.read_only_downstream]
+  cites    = source.workbench_plan
+
+}
+
+# ---------------------------------------------------------------------------
+# 17-19. SE subsystem leaves (Scope G: dp.systems_diagrams_subsystem)
+# ---------------------------------------------------------------------------
+
+influence {
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.se_diagram_explanations
   effect   = "none"
-  because  = "systems_text.go is a static, model-independent catalog of plain-English diagram descriptions and glossary terms."
+  because  = "The explanation catalog is a static, model-independent table of plain-English diagram descriptions and glossary terms."
   under    = workload.semantic_changes
   holds_if = [assumption.fixed_stage_contracts]
   cites    = source.systems_plan
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
-  to       = fr.se_accessible_matrix_grid
-  effect   = "none"
-  because  = "GridMatrix and guardGrid are domain-independent matrix container and branch-splitting primitives."
-  under    = workload.semantic_changes
-  holds_if = [assumption.fixed_stage_contracts]
-  cites    = source.systems_plan
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.core_views_builder,
-    dp.trace_map_builder,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
   to       = fr.se_geometric_layouts
   effect   = "none"
-  because  = "layoutTree and layoutGraph are pure model-free geometric layout engines."
+  because  = "The tree and graph layout functions are pure model-free geometric engines over abstract nodes and edges."
   under    = workload.semantic_changes
   holds_if = [assumption.fixed_stage_contracts]
   cites    = source.systems_plan
 }
 
 influence {
-  from = [
-    dp.core_views_builder,
-    dp.se_d1_dmm_builder,
-    dp.se_d2_dsm_builder,
-    dp.se_d3_mdm_builder,
-    dp.se_d4_requirement_builder,
-    dp.se_d5_decomposition_builder,
-    dp.se_d6_rtm_builder,
-    dp.se_d7_vcrm_builder,
-    dp.se_d8_allocation_builder,
-    dp.se_d9_module_structure_builder,
-    dp.se_d10_n2_builder,
-    dp.se_d11_propagation_builder,
-    dp.se_d12_trade_study_builder,
-    dp.se_d13_measures_tree_builder,
-    dp.se_d14_junction_builder,
-  ]
-  to               = fr.se_diagram_index
+  from             = [dp.workbench_shell, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder]
+  to               = fr.se_diagram_canvas
   effect           = "material"
-  mechanism        = "b.systems(page) reads tabDefinitions from core_views_builder, queries HasData() on every D1-D14 view, and aggregates usedSymbols across the grid builders."
+  mechanism        = "The canvas registers with the shell for routing, keyboard shortcuts, print, and inspector opening, and it draws each builder's drawing specification and gap availability."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.systems_plan
+  cites            = source.workbench_plan
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.diagram_assessment_bridge,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-  ]
-  to       = fr.se_diagram_index
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_views]
+  to       = fr.se_diagram_canvas
   effect   = "none"
-  because  = "The Systems tab index reads only DiagramInfo, tabDefinitions, and the finished D1-D14 view structs without reading validation internals, trace map geometry, templates, or output delivery."
+  because  = "The canvas reads only builder drawing specifications and shell services, not the payload, validation stages, CLI parsing, or the six workbench views."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
+  cites    = source.workbench_plan
 }
 
 # ---------------------------------------------------------------------------
-# 18-31. Fourteen SE Diagram Builder leaves (Scope G: dp.se_diagram_builders)
+# 20-25. Six SE Diagram Builder leaves (Scope H: dp.se_diagram_builders)
 # ---------------------------------------------------------------------------
 
-# --- D1: Domain Mapping Matrix (uses core_views_builder master matrix; no GridMatrix, no layoutTree/Graph) ---
+# --- D4: Requirement Diagram (payload records, snapshot cycles, focus presets, graph layout) ---
 influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-  ]
-  to               = fr.se_d1_dmm
-  effect           = "material"
-  mechanism        = "D1 wraps the master FR x DP matrix produced from the assessed snapshot and core_views_builder matrices."
-  mechanism_source = "source"
-  under            = workload.semantic_changes
-  cites            = source.systems_plan
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-  ]
-  to       = fr.se_d1_dmm
-  effect   = "none"
-  because  = "D1 reuses the architecture tab's Matrix directly and does not depend on version, owners, trace map, SE prose, GridMatrix, layout engines, tab index, or rendering/delivery."
-  under    = workload.semantic_changes
-  holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
-}
-
-# --- D2: Design Structure Matrix (uses GridMatrix; no layoutTree/Graph) ---
-influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_grid_matrix_primitive,
-  ]
-  to               = fr.se_d2_dsm
-  effect           = "material"
-  mechanism        = "b.dsm() reads the assessed master scope pairing, order, cells, and cycles through builder indexes and emits guarded GridMatrix parts."
-  mechanism_source = "source"
-  under            = workload.semantic_changes
-  cites            = source.systems_plan
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-  ]
-  to       = fr.se_d2_dsm
-  effect   = "none"
-  because  = "D2 depends only on assessed master scope data, builder indexes, and GridMatrix primitives."
-  under    = workload.semantic_changes
-  holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
-}
-
-# --- D3: Multi-Domain Matrix (uses GridMatrix; no layoutTree/Graph) ---
-influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_grid_matrix_primitive,
-  ]
-  to               = fr.se_d3_mdm
-  effect           = "material"
-  mechanism        = "b.mdm() reads declared cross-domain references and master scope cells through builder indexes and emits summary and detail GridMatrix blocks."
-  mechanism_source = "source"
-  under            = workload.semantic_changes
-  cites            = source.systems_plan
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-  ]
-  to       = fr.se_d3_mdm
-  effect   = "none"
-  because  = "D3 depends only on core graph links, assessed master cells, builder indexes, and GridMatrix primitives."
-  under    = workload.semantic_changes
-  holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
-}
-
-# --- D4: Requirement Diagram (uses layoutGraph; no GridMatrix) ---
-influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_layout_engines,
-  ]
+  from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.se_layout_engines]
   to               = fr.se_d4_requirement_diagram
   effect           = "material"
-  mechanism        = "b.requirementDiagrams() reads typed requirement links and effective needs from builder indexes and lays out each per-root graph via layoutGraph."
+  mechanism        = "D4 reads the parsed payload records and inherited needs, uses the snapshot cycles and the navigation focus presets to choose its subject, and places boxes with the graph layout."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.systems_plan
+  cites            = [source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_tab_index,
-  ]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller]
   to       = fr.se_d4_requirement_diagram
   effect   = "none"
-  because  = "D4 depends only on typed model links, effective needs, builder indexes, and layoutGraph."
+  because  = "D4 reads only the embedded payload and the layout function; validation stages and CLI parsing reach it through the payload, and the shell, views, prose catalog, and canvas never feed the builder."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
+  cites    = source.workbench_plan
 }
 
-# --- D5: Functional Decomposition Tree (uses layoutTree; no GridMatrix) ---
+# --- D5: Functional Decomposition Tree (payload hierarchy and snapshot classifications, tree layout) ---
 influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_layout_engines,
-  ]
+  from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder, dp.se_layout_engines]
   to               = fr.se_d5_decomposition_tree
   effect           = "material"
-  mechanism        = "b.decomposition() reads FR/DP sibling sets, hierarchy numbers, and scope classifications from builder indexes and positions nodes via layoutTree."
+  mechanism        = "D5 reads payload hierarchy numbers and records, shows the active snapshot's scope classifications, and places nodes with the tree layout."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.systems_plan
+  cites            = [source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_tab_index,
-  ]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller]
   to       = fr.se_d5_decomposition_tree
   effect   = "none"
-  because  = "D5 depends only on hierarchy records, scope classifications, builder indexes, and layoutTree."
+  because  = "D5 reads only payload hierarchy facts and the layout function and uses no navigation preset, shell, view, prose, or canvas output."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
+  cites    = source.workbench_plan
 }
 
-# --- D6: Requirements Traceability Matrix (table builder; no GridMatrix, no layoutTree/Graph) ---
+# --- D6: Requirements Traceability Matrix (payload records and verified criteria; table, no layout) ---
 influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-  ]
+  from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder]
   to               = fr.se_d6_rtm
   effect           = "material"
-  mechanism        = "b.rtm() reads criteria, effective needs, leaf realizations, scenarios, and candidate evidence results through builder indexes."
+  mechanism        = "D6 reads payload records for the stakeholder-to-scenario chain and the active snapshot's verified criteria and evidence."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.systems_plan
+  cites            = [source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-  ]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller]
   to       = fr.se_d6_rtm
   effect   = "none"
-  because  = "D6 emits plain RTM table rows directly from builder indexes and assessment results without using GridMatrix or SVG layout engines."
+  because  = "The RTM is a table over payload facts and uses neither geometry layout, navigation presets, shell, views, prose, nor canvas output."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
+  cites    = source.workbench_plan
 }
 
-# --- D7: Verification Cross-Reference Matrix (uses GridMatrix; no layoutTree/Graph) ---
+# --- D9: Module Structure Diagram (payload module records, tree layout) ---
 influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_grid_matrix_primitive,
-  ]
-  to               = fr.se_d7_vcrm
-  effect           = "material"
-  mechanism        = "b.vcrm() maps criteria against scenarios and linked evidence via builder indexes into guarded GridMatrix tables."
-  mechanism_source = "source"
-  under            = workload.semantic_changes
-  cites            = source.systems_plan
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-  ]
-  to       = fr.se_d7_vcrm
-  effect   = "none"
-  because  = "D7 depends only on criteria, scenarios, evidence links, builder indexes, and GridMatrix primitives."
-  under    = workload.semantic_changes
-  holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
-}
-
-# --- D8: Allocation Matrix (uses GridMatrix; no layoutTree/Graph) ---
-influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_grid_matrix_primitive,
-  ]
-  to               = fr.se_d8_allocation_matrix
-  effect           = "material"
-  mechanism        = "b.allocation() maps active leaf DPs to realizing modules/PVs and maps states to owners/readers via builder indexes into GridMatrix tables."
-  mechanism_source = "source"
-  under            = workload.semantic_changes
-  cites            = source.systems_plan
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-  ]
-  to       = fr.se_d8_allocation_matrix
-  effect   = "none"
-  because  = "D8 depends only on active leaf DPs, module/PV realizations, state declarations, builder indexes, and GridMatrix primitives."
-  under    = workload.semantic_changes
-  holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
-}
-
-# --- D9: Module Structure Diagram (uses layoutTree; no GridMatrix) ---
-influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_layout_engines,
-  ]
+  from             = [dp.payload_embedder, dp.model_records_projector, dp.se_layout_engines]
   to               = fr.se_d9_module_structure
   effect           = "material"
-  mechanism        = "b.moduleStructure() reads module containment and contract compartments from builder indexes and positions the tree via layoutTree."
+  mechanism        = "D9 reads the payload's declared module records, containment, and contract fields and places nodes with the tree layout."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.systems_plan
+  cites            = [source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_tab_index,
-  ]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller]
   to       = fr.se_d9_module_structure
   effect   = "none"
-  because  = "D9 depends only on declared module containment and contracts, builder indexes, and layoutTree."
+  because  = "Module containment and contracts are declared facts independent of any context's assessment, and D9 uses no navigation preset, shell, view, prose, or canvas output."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
+  cites    = source.workbench_plan
 }
 
-# --- D10: Module Dependency N2 Chart (uses GridMatrix; no layoutTree/Graph) ---
+# --- D13: Measures Tree (payload criteria, tree layout) ---
 influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_grid_matrix_primitive,
-  ]
-  to               = fr.se_d10_n2_chart
-  effect           = "material"
-  mechanism        = "b.n2() reads module.dependencies declarations through builder indexes, computes strongly connected cycles, and emits guarded GridMatrix tables."
-  mechanism_source = "source"
-  under            = workload.semantic_changes
-  cites            = source.systems_plan
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-  ]
-  to       = fr.se_d10_n2_chart
-  effect   = "none"
-  because  = "D10 depends only on module dependency declarations, builder indexes, and GridMatrix primitives."
-  under    = workload.semantic_changes
-  holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
-}
-
-# --- D11: Change Impact and Propagation Matrix (uses GridMatrix; no layoutTree/Graph) ---
-influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_grid_matrix_primitive,
-  ]
-  to               = fr.se_d11_change_propagation
-  effect           = "material"
-  mechanism        = "b.propagation() reads assessment.Impacts and change scenarios via builder indexes and emits guarded GridMatrix propagation grids and comparison rows."
-  mechanism_source = "source"
-  under            = workload.semantic_changes
-  cites            = source.systems_plan
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-  ]
-  to       = fr.se_d11_change_propagation
-  effect   = "none"
-  because  = "D11 depends only on master impact sets, change scenarios, builder indexes, and GridMatrix primitives."
-  under    = workload.semantic_changes
-  holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
-}
-
-# --- D12: Trade Study Table (table builder; no GridMatrix, no layoutTree/Graph) ---
-influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-  ]
-  to               = fr.se_d12_trade_study
-  effect           = "material"
-  mechanism        = "b.trades() reads decisions, candidates, addressed FRs, and assessed candidate feasibility/Wilson bounds through builder indexes."
-  mechanism_source = "source"
-  under            = workload.semantic_changes
-  cites            = source.systems_plan
-}
-
-influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_layout_engines,
-    dp.se_tab_index,
-  ]
-  to       = fr.se_d12_trade_study
-  effect   = "none"
-  because  = "D12 builds plain trade study table structs directly from decisions and assessment.CandidateResult without GridMatrix or SVG layouts."
-  under    = workload.semantic_changes
-  holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
-}
-
-# --- D13: Measures Tree (uses layoutTree; no GridMatrix) ---
-influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_layout_engines,
-  ]
+  from             = [dp.payload_embedder, dp.model_records_projector, dp.se_layout_engines]
   to               = fr.se_d13_measures_tree
   effect           = "material"
-  mechanism        = "b.measures() reads criteria and criterion.allocated_from edges through builder indexes and positions nodes via layoutTree."
+  mechanism        = "D13 reads the payload's criteria and allocated_from links and places nodes with the tree layout."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.systems_plan
+  cites            = [source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_tab_index,
-  ]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller]
   to       = fr.se_d13_measures_tree
   effect   = "none"
-  because  = "D13 depends only on criteria, allocated_from references, builder indexes, and layoutTree."
+  because  = "Criterion allocation links are declared facts independent of any context's assessment, and D13 uses no navigation preset, shell, view, prose, or canvas output."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
+  cites    = source.workbench_plan
 }
 
-# --- D14: Module Junction Diagram (uses layoutGraph; no GridMatrix) ---
+# --- D14: Module Junction Diagram (payload junction kinds, graph layout) ---
 influence {
-  from = [
-    dp.file_and_syntax_admission,
-    dp.schema_and_graph_resolver,
-    dp.snapshot_selector,
-    dp.core_assessment_engine,
-    dp.diagram_assessment_bridge,
-    dp.core_views_builder,
-    dp.se_layout_engines,
-  ]
+  from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder, dp.se_layout_engines]
   to               = fr.se_d14_module_junction
   effect           = "material"
-  mechanism        = "b.junctionDiagram() reads assessed scope classifications and pairings through builder indexes and routes S/C/F/? drawings via layoutGraph."
+  mechanism        = "D14 draws the S/C/F/? junction kinds delivered in the active snapshot, names scope members from the payload records, and places boxes with the graph layout."
   mechanism_source = "source"
   under            = workload.semantic_changes
-  cites            = source.systems_plan
+  cites            = [source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from = [
-    dp.version_handler,
-    dp.local_owner_registry,
-    dp.validation_presenter,
-    dp.diagram_arg_parser,
-    dp.embedded_html_renderer,
-    dp.buffered_diagram_sink,
-    dp.trace_map_builder,
-    dp.se_text_catalog,
-    dp.se_grid_matrix_primitive,
-    dp.se_tab_index,
-  ]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller]
   to       = fr.se_d14_module_junction
   effect   = "none"
-  because  = "D14 depends only on assessed scope classifications, module realizations, builder indexes, and layoutGraph."
+  because  = "D14 reads only the payload's junction kinds and records and the layout function and uses no navigation preset, shell, view, prose, or canvas output."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
-  cites    = source.systems_plan
+  cites    = source.workbench_plan
 }

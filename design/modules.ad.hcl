@@ -1,5 +1,6 @@
-# Logical module structure (composite subsystem hierarchy and 31 realization
-# modules with full architecture-profile contracts) and runtime command flows.
+# Logical module structure (composite subsystem hierarchy and 25 leaf
+# realization modules with full architecture-profile contracts) and runtime
+# command flows.
 
 # ---------------------------------------------------------------------------
 # Composite subsystem modules (containment hierarchy for D9)
@@ -29,43 +30,42 @@ module "diagram_subsystem" {
   alias    = "M3"
   within   = module.adhcl_cli
   contains = [module.diagram_cli, module.diagram_bridge, module.diagram_view_subsystem, module.diagram_renderer, module.diagram_sink]
-  cites    = source.diagram_plan
+  cites    = [source.diagram_plan, source.workbench_plan]
 }
 
 module "diagram_view_subsystem" {
   alias    = "M3.3"
   within   = module.diagram_subsystem
-  contains = [module.core_tab_views, module.trace_map, module.systems_subsystem]
-  cites    = [source.diagram_plan, source.systems_plan]
+  contains = [module.records_projection, module.context_snapshots, module.navigation_guide]
+  cites    = [source.diagram_plan, source.workbench_plan]
+}
+
+module "diagram_renderer" {
+  alias    = "M3.4"
+  within   = module.diagram_subsystem
+  contains = [module.payload_embedding, module.workbench_shell, module.workbench_views, module.systems_subsystem]
+  cites    = [source.diagram_plan, source.workbench_plan]
 }
 
 module "systems_subsystem" {
-  alias    = "M3.3.3"
-  within   = module.diagram_view_subsystem
-  contains = [module.se_text, module.se_grid, module.se_layouts, module.se_builders_subsystem, module.se_index]
-  cites    = source.systems_plan
+  alias    = "M3.4.4"
+  within   = module.diagram_renderer
+  contains = [module.se_text, module.se_layouts, module.se_builders_subsystem, module.se_canvas]
+  cites    = [source.systems_plan, source.workbench_plan]
 }
 
 module "se_builders_subsystem" {
-  alias  = "M3.3.3.4"
+  alias  = "M3.4.4.3"
   within = module.systems_subsystem
   contains = [
-    module.se_d1_dmm,
-    module.se_d2_dsm,
-    module.se_d3_mdm,
     module.se_d4_requirement,
     module.se_d5_decomposition,
     module.se_d6_rtm,
-    module.se_d7_vcrm,
-    module.se_d8_allocation,
     module.se_d9_module_structure,
-    module.se_d10_n2,
-    module.se_d11_propagation,
-    module.se_d12_trade_study,
     module.se_d13_measures_tree,
     module.se_d14_junction,
   ]
-  cites = source.systems_plan
+  cites = [source.systems_plan, source.workbench_plan]
 }
 
 # ---------------------------------------------------------------------------
@@ -171,7 +171,7 @@ module "validation_delivery" {
 }
 
 # ---------------------------------------------------------------------------
-# Realization modules for Diagram outer stages & core views (6 leaf DPs)
+# Realization modules for Diagram outer stages and payload builders
 # ---------------------------------------------------------------------------
 
 module "diagram_cli" {
@@ -179,7 +179,7 @@ module "diagram_cli" {
   within            = module.diagram_subsystem
   realizes          = [dp.diagram_arg_parser]
   inputs            = ["Raw CLI argument slice and buildVersion string."]
-  outputs           = ["Parsed cli.Request (including Output path) or usage error with exit code 2."]
+  outputs           = ["Parsed cli.Request (including Output path and requested context) or usage error with exit code 2."]
   owns_state        = [state.diagram_request]
   dependencies      = []
   invariants        = ["Diagram and validate use separate flag tables so validate -o remains a usage error.", "Options precede PATH, repeated flags are rejected, and -- permits dash-prefixed paths."]
@@ -193,55 +193,235 @@ module "diagram_bridge" {
   within            = module.diagram_subsystem
   realizes          = [dp.diagram_assessment_bridge]
   inputs            = ["Parsed cli.Request and stderr io.Writer."]
-  outputs           = ["Validated validate.Result with non-nil Snapshot handed to diagram.Build, or blocked text report on stderr."]
+  outputs           = ["One validate.Result with non-nil Snapshot per operating context (unconditional plus each declared context) handed to diagram.Build, or the requested context's blocked text report on stderr."]
   owns_state        = [state.bridged_result]
   dependencies      = [module.diagram_cli, module.validation_delivery]
-  invariants        = ["Diagram reuses validate.Run directly rather than running a second assessment.", "A nil Snapshot always routes diagnostics to stderr and returns exit code 1 before touching any output target."]
-  failure_behavior  = "Render blocked validation diagnostics to stderr via report.Render and return exit code 1 without invoking diagram.Build or modifying Output."
-  acceptance_checks = [fr.bridge_validated_snapshot.criterion.shared_validation_assessment, scenario.d7_blocked_diagram_preserves_file, scenario.d10_diagram_with_errors_delivers, scenario.d11_diagram_manifest_directory_parity, scenario.d12_diagram_candidate_context]
-  cites             = source.diagram_plan
+  invariants        = ["Diagram reuses validate.Run directly, once per operating context with the same profile and candidate, rather than running a second assessment of its own.", "A nil Snapshot for the requested context always routes diagnostics to stderr and returns exit code 1 before touching any output target."]
+  failure_behavior  = "Render the requested context's blocked validation diagnostics to stderr via report.Render and return exit code 1 without invoking diagram.Build or modifying Output."
+  acceptance_checks = [fr.bridge_validated_snapshot.criterion.shared_validation_assessment, scenario.d7_blocked_diagram_preserves_file, scenario.d10_diagram_with_errors_delivers, scenario.d11_diagram_manifest_directory_parity, scenario.d12_diagram_candidate_context, scenario.d13_diagram_per_context_snapshots]
+  cites             = [source.diagram_plan, source.workbench_plan]
 }
 
-module "core_tab_views" {
+module "records_projection" {
   alias             = "M3.3.1"
   within            = module.diagram_view_subsystem
-  realizes          = [dp.core_views_builder]
-  inputs            = ["Completed validate.Result with non-nil Snapshot."]
-  outputs           = ["Shared builder lookup indexes and plain view structs for Start, Business, Product, Architecture, Engineering, Risks, and Guide tabs."]
-  owns_state        = [state.core_view_model]
-  dependencies      = [module.version_cmd, module.diagram_bridge]
-  invariants        = ["Pure function performing zero I/O and holding no global mutable state.", "Every declared record receives at most one home-row anchor, and absent sections render one gap tag.", "Matrices read cells through Matrix.Cell so ? unknowns never become 0."]
+  realizes          = [dp.model_records_projector]
+  inputs            = ["Completed validate.Result with non-nil Snapshot and its resolved model.Graph."]
+  outputs           = ["JSON-tagged record structs for every declared record kind, hierarchy numbers, and active and leaf FR and DP ID sets."]
+  owns_state        = [state.model_records_payload]
+  dependencies      = [module.diagram_bridge]
+  invariants        = ["Pure function performing zero I/O and holding no global mutable state.", "References stay as IDs; no link is invented and no assessment is computed.", "Record and key order is stable and independent of Go map iteration order."]
   failure_behavior  = "Return an explicit error if Snapshot or Graph is nil; never panic on absent optional blocks."
-  acceptance_checks = [fr.build_core_tab_views.criterion.complete_core_tab_views, scenario.d1_diagram_stdout_and_tabs, scenario.d11_diagram_manifest_directory_parity]
-  cites             = [source.diagram_plan, source.systems_plan]
+  acceptance_checks = [fr.project_model_records.criterion.faithful_record_projection, scenario.d1_diagram_stdout_and_workbench, scenario.d11_diagram_manifest_directory_parity]
+  cites             = [source.diagram_plan, source.workbench_plan]
 }
 
-module "trace_map" {
+module "context_snapshots" {
   alias             = "M3.3.2"
   within            = module.diagram_view_subsystem
-  realizes          = [dp.trace_map_builder]
-  inputs            = ["validate.Result, master assessment.Impact slice, effective needs map, and DefaultImpact DP ID."]
-  outputs           = ["Deterministic integer-coordinate TraceMap SVG geometry and per-DP highlight links."]
-  owns_state        = [state.trace_map_geometry]
-  dependencies      = [module.core_tab_views]
-  invariants        = ["No two boxes overlap in any column and every link starts and ends on box borders.", "Cross-influence curves render only for the selected or default impact DP.", "Coordinates are deterministic integers independent of Go map iteration order."]
-  failure_behavior  = "Emit an empty TraceMap when no active leaf FRs or DPs exist without panicking."
-  acceptance_checks = [fr.build_trace_map.criterion.readable_deterministic_trace_map, scenario.d3_diagram_byte_determinism, scenario.se_trace_map_contrast_and_edges]
-  cites             = [source.diagram_plan, source.systems_plan]
+  realizes          = [dp.context_snapshot_builder]
+  inputs            = ["One validate.Result per operating context and the projected records."]
+  outputs           = ["One JSON-tagged snapshot per context holding matrices, classifications, cycles, junction kinds, design orders, cell counts, impacts, verified criteria, findings and counts, and inherited needs."]
+  owns_state        = [state.context_snapshots]
+  dependencies      = [module.diagram_bridge, module.records_projection]
+  invariants        = ["Matrices read cells through the assessment accessor so ? unknowns never become 0.", "Junction kinds derive strictly from scope classification (uncoupled S, decoupled C, coupled F, unresolved ?).", "Each snapshot equals the assessment of exactly one context."]
+  failure_behavior  = "Return an explicit error if a context's Snapshot is nil; never panic on empty scopes or absent findings."
+  acceptance_checks = [fr.build_context_snapshots.criterion.one_derived_snapshot_per_context, scenario.d13_diagram_per_context_snapshots, scenario.d3_diagram_byte_determinism, scenario.w2_matrix_unknown_cells_preserved, scenario.w3_payload_shape_change]
+  cites             = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }
 
-module "diagram_renderer" {
-  alias        = "M3.4"
-  within       = module.diagram_subsystem
-  realizes     = [dp.embedded_html_renderer]
-  inputs       = ["Plain diagram.Page struct, embedded templates/CSS/JS assets, and target io.Writer."]
-  outputs      = ["Self-contained, context-escaped, WCAG 2.2 AA HTML byte stream."]
-  owns_state   = [state.rendered_html_bytes]
-  dependencies = [module.core_tab_views, module.trace_map, module.se_text, module.se_grid, module.se_layouts, module.se_index, module.se_d1_dmm, module.se_d2_dsm, module.se_d3_mdm, module.se_d4_requirement, module.se_d5_decomposition, module.se_d6_rtm, module.se_d7_vcrm, module.se_d8_allocation, module.se_d9_module_structure, module.se_d10_n2, module.se_d11_propagation, module.se_d12_trade_study, module.se_d13_measures_tree, module.se_d14_junction]
-  invariants   = ["All model text is escaped by html/template; template.HTML is never called on unescaped model text.", "Output contains zero external network links, fonts, or timestamps, yielding identical bytes for identical Page inputs.", "All tabs remain readable without JavaScript and reflow within 390 px and 1280 px viewports at >= 4.5:1 text contrast."]
-  failure_behavior  = "Return the template or writer error to the caller so partial HTML is never delivered."
-  acceptance_checks = [fr.render_diagram_html.criterion.self_contained_escaped_accessible_page, scenario.d3_diagram_byte_determinism, scenario.d9_diagram_xss_escaping, scenario.se_browser_reflow_and_contrast]
-  cites             = [source.diagram_plan, source.systems_plan]
+module "navigation_guide" {
+  alias             = "M3.3.3"
+  within            = module.diagram_view_subsystem
+  realizes          = [dp.navigation_guide_builder]
+  inputs            = ["Projected records, context snapshots, the parsed request, and the tool version."]
+  outputs           = ["Navigation presets, finding-code guide text, default context, tool version, profile, and candidate."]
+  owns_state        = [state.navigation_presets]
+  dependencies      = [module.version_cmd, module.diagram_cli, module.records_projection, module.context_snapshots]
+  invariants        = ["Presets derive from the model and snapshots only; no model-specific name or count is hard-coded.", "The Coupled cycle focus exists only when a snapshot reports a cycle.", "Every finding code present in a snapshot has guide text."]
+  failure_behavior  = "Emit empty preset lists when the model has no branches or no decisions without panicking."
+  acceptance_checks = [fr.build_navigation_presets.criterion.generalized_navigation_presets, scenario.d14_diagram_navigation_presets]
+  cites             = source.workbench_plan
+}
+
+# ---------------------------------------------------------------------------
+# Realization modules for the workbench renderer (client script and embedder)
+# ---------------------------------------------------------------------------
+
+module "payload_embedding" {
+  alias             = "M3.4.1"
+  within            = module.diagram_renderer
+  realizes          = [dp.payload_embedder]
+  inputs            = ["Finished payload value, tool version, embedded workbench.html.tmpl, workbench.css, workbench.js, and target io.Writer."]
+  outputs           = ["One self-contained HTML document byte stream with the escaped JSON payload element."]
+  owns_state        = [state.embedded_payload_document, state.rendered_html_bytes]
+  dependencies      = [module.version_cmd, module.records_projection, module.context_snapshots, module.navigation_guide]
+  invariants        = ["The JSON element escapes <, >, &, U+2028, and U+2029 so no model string can end the element.", "Output contains zero external network links, fonts, or timestamps, yielding identical bytes for identical payloads.", "The document carries a noscript notice and the generator meta tag with the tool version."]
+  failure_behavior  = "Return the encoding or writer error to the caller so partial HTML is never delivered."
+  acceptance_checks = [fr.embed_workbench_payload.criterion.deterministic_escaped_payload_document, fr.render_diagram_html.criterion.self_contained_escaped_accessible_page, scenario.d3_diagram_byte_determinism, scenario.d9_diagram_xss_escaping]
+  cites             = [source.diagram_plan, source.workbench_plan]
+}
+
+module "workbench_shell" {
+  alias             = "M3.4.2"
+  within            = module.diagram_renderer
+  realizes          = [dp.workbench_shell]
+  inputs            = ["Parsed embedded payload, navigation presets, and keyboard and pointer events."]
+  outputs           = ["Rail, hash route, palette results, inspector drawer with back stack, guide modal, context switcher, assessed-JSON export, and print layout."]
+  owns_state        = [state.workbench_shell_state]
+  dependencies      = [module.payload_embedding, module.navigation_guide]
+  invariants        = ["The rail and number shortcuts are built from a view registry; the shell never reads view internals.", "The hash route restores view, context, and inspector target.", "The shell indexes and filters payload facts and derives no design fact."]
+  failure_behavior  = "Show an in-page error notice and keep the last good view when the payload is missing or malformed."
+  acceptance_checks = [fr.render_workbench_shell.criterion.keyboard_navigable_shell, scenario.w1_workbench_keyboard_and_routing, scenario.se_browser_reflow_and_contrast]
+  cites             = source.workbench_plan
+}
+
+module "workbench_views" {
+  alias             = "M3.4.3"
+  within            = module.diagram_renderer
+  realizes          = [dp.workbench_views]
+  inputs            = ["Active context snapshot, payload records, navigation presets, and shell services."]
+  outputs           = ["Overview, Domain Board, Requirements Tree, Design Matrix, Decisions, and Risks and Findings views."]
+  owns_state        = [state.workbench_view_state]
+  dependencies      = [module.payload_embedding, module.workbench_shell, module.navigation_guide]
+  invariants        = ["Every filter option comes from the navigation presets.", "Unknown cells display ? and never 0.", "Counts and classifications shown equal the payload values."]
+  failure_behavior  = "Render a gap card for a view whose source records are absent without raising an error."
+  acceptance_checks = [fr.render_workbench_views.criterion.six_payload_faithful_views, scenario.d1_diagram_stdout_and_workbench, scenario.w2_matrix_unknown_cells_preserved]
+  cites             = source.workbench_plan
+}
+
+# ---------------------------------------------------------------------------
+# Realization modules for Systems Engineering primitives and canvas (3 leaf DPs)
+# ---------------------------------------------------------------------------
+
+module "se_text" {
+  alias             = "M3.4.4.1"
+  within            = module.systems_subsystem
+  realizes          = [dp.se_text_catalog]
+  inputs            = ["Diagram key (one of the six kept diagrams) or glossary lookup."]
+  outputs           = ["Fixed plain-English About blocks (What, How, Who) and glossary entries."]
+  owns_state        = [state.se_text_table]
+  dependencies      = []
+  invariants        = ["All six diagrams have non-empty What, How, and Who plain-English entries.", "Fixed text never claims SysML conformance or XMI interchange."]
+  failure_behavior  = "Return an empty entry for unknown keys without raising an error."
+  acceptance_checks = [fr.se_diagram_explanations.criterion.complete_six_about_entries, scenario.se_text_coverage]
+  cites             = source.systems_plan
+}
+
+module "se_layouts" {
+  alias             = "M3.4.4.2"
+  within            = module.systems_subsystem
+  realizes          = [dp.se_layout_engines]
+  inputs            = ["Abstract tree nodes or laned box-and-edge graph definitions."]
+  outputs           = ["Deterministic integer-coordinate tree and graph drawing structures."]
+  owns_state        = [state.se_layout_primitives]
+  dependencies      = []
+  invariants        = ["No two placed boxes overlap in either layout.", "Every routed edge begins on its source box border and terminates on its target box border.", "All coordinates are deterministic integers."]
+  failure_behavior  = "Return empty drawings for empty node inputs without raising an error."
+  acceptance_checks = [fr.se_geometric_layouts.criterion.non_overlapping_connected_geometry, scenario.se_layout_geometry_invariants]
+  cites             = source.systems_plan
+}
+
+module "se_canvas" {
+  alias             = "M3.4.4.4"
+  within            = module.systems_subsystem
+  realizes          = [dp.se_canvas_controller]
+  inputs            = ["Drawing specifications from the six builders, the text catalog, layout bounds, and shell services."]
+  outputs           = ["Segmented tab strip, pan and zoom viewport, fit-to-view, gap cards, and PNG export."]
+  owns_state        = [state.se_canvas_state]
+  dependencies      = [module.workbench_shell, module.se_text, module.se_layouts, module.se_d4_requirement, module.se_d5_decomposition, module.se_d6_rtm, module.se_d9_module_structure, module.se_d13_measures_tree, module.se_d14_junction]
+  invariants        = ["Exactly six segmented tabs are offered, each reachable by keyboard.", "Pan, zoom, and fit-to-view are available by pointer and keyboard.", "Export makes no network request and draws only what is visible on the canvas."]
+  failure_behavior  = "Show a gap card for a diagram whose builder reports no data and keep the other tabs usable."
+  acceptance_checks = [fr.se_diagram_canvas.criterion.usable_diagram_canvas, scenario.se_canvas_navigation_and_export]
+  cites             = source.workbench_plan
+}
+
+# ---------------------------------------------------------------------------
+# Realization modules for the six kept SE diagrams
+# ---------------------------------------------------------------------------
+
+module "se_d4_requirement" {
+  alias             = "M_D4"
+  within            = module.se_builders_subsystem
+  realizes          = [dp.se_d4_requirement_builder]
+  inputs            = ["Payload requirement, DP, criterion, scenario, constraint, and need records, inherited needs, snapshot cycles, focus presets, and the graph layout."]
+  outputs           = ["Requirement graph drawing specification for the selected focus."]
+  owns_state        = [state.se_d4_view]
+  dependencies      = [module.payload_embedding, module.records_projection, module.context_snapshots, module.navigation_guide, module.se_layouts]
+  invariants        = ["Every arrow corresponds to a typed schema reference or an inherited need in the payload.", "FRs lacking criteria, DPs, or scenarios emit dashed Not in source stub boxes.", "The Coupled cycle focus is offered only when the payload reports a cycle."]
+  failure_behavior  = "Return an empty drawing (triggering a gap card) when the model has no FRs."
+  acceptance_checks = [fr.se_d4_requirement_diagram.criterion.d4_declared_requirement_arrows, scenario.se_d4_d14_graphs]
+  cites             = [source.systems_plan, source.workbench_plan]
+}
+
+module "se_d5_decomposition" {
+  alias             = "M_D5"
+  within            = module.se_builders_subsystem
+  realizes          = [dp.se_d5_decomposition_builder]
+  inputs            = ["Payload hierarchy numbers, active and inactive DP sets, snapshot scope classifications, and the tree layout."]
+  outputs           = ["Mirrored FR/DP zigzag tree drawing specification."]
+  owns_state        = [state.se_d5_view]
+  dependencies      = [module.payload_embedding, module.records_projection, module.context_snapshots, module.se_layouts]
+  invariants        = ["Hierarchy numbers shown are the Go-derived numbers of the payload.", "Inactive DPs appear dashed with no child FRs."]
+  failure_behavior  = "Return an empty drawing when no FR hierarchy exists."
+  acceptance_checks = [fr.se_d5_decomposition_tree.criterion.d5_mirrored_zigzag_tree, scenario.se_d5_d9_d13_trees]
+  cites             = [source.systems_plan, source.workbench_plan]
+}
+
+module "se_d6_rtm" {
+  alias             = "M_D6"
+  within            = module.se_builders_subsystem
+  realizes          = [dp.se_d6_rtm_builder]
+  inputs            = ["Payload FRs, criteria, effective needs, stakeholders, leaf realizations, scenarios, and snapshot verified criteria and evidence."]
+  outputs           = ["Traceability rows (one per criterion plus criterion-less FRs), full-chain count, and the CSV export of the rows."]
+  owns_state        = [state.se_d6_view]
+  dependencies      = [module.payload_embedding, module.records_projection, module.context_snapshots]
+  invariants        = ["Every active criterion and every criterion-less FR receives a row.", "Unlinked evidence displays No recorded result and never implies a test pass.", "The CSV export contains exactly the displayed rows."]
+  failure_behavior  = "Return empty rows when no active FRs exist."
+  acceptance_checks = [fr.se_d6_rtm.criterion.d6_criterion_traceability, scenario.se_d6_rtm_table]
+  cites             = [source.systems_plan, source.workbench_plan]
+}
+
+module "se_d9_module_structure" {
+  alias             = "M_D9"
+  within            = module.se_builders_subsystem
+  realizes          = [dp.se_d9_module_structure_builder]
+  inputs            = ["Payload module records with contains/within links and contract fields, and the tree layout."]
+  outputs           = ["Containment tree drawing specification with contract compartments."]
+  owns_state        = [state.se_d9_view]
+  dependencies      = [module.payload_embedding, module.records_projection, module.se_layouts]
+  invariants        = ["Every composition edge matches an authored contains/within relation.", "No connector lines are inferred from free-text inputs or outputs."]
+  failure_behavior  = "Render Not in source inside missing compartments and return an empty drawing when no modules exist."
+  acceptance_checks = [fr.se_d9_module_structure.criterion.d9_exact_module_containment, scenario.se_d5_d9_d13_trees]
+  cites             = [source.systems_plan, source.workbench_plan]
+}
+
+module "se_d13_measures_tree" {
+  alias             = "M_D13"
+  within            = module.se_builders_subsystem
+  realizes          = [dp.se_d13_measures_tree_builder]
+  inputs            = ["Payload FR criteria with criterion.allocated_from edges and the tree layout."]
+  outputs           = ["Criterion hierarchy drawing specification."]
+  owns_state        = [state.se_d13_view]
+  dependencies      = [module.payload_embedding, module.records_projection, module.se_layouts]
+  invariants        = ["Every tree edge matches an exact criterion.allocated_from reference.", "Qualitative criteria without metric/op/value are tagged Not measurable."]
+  failure_behavior  = "Return an empty drawing when no criteria exist."
+  acceptance_checks = [fr.se_d13_measures_tree.criterion.d13_exact_allocation_tree, scenario.se_d5_d9_d13_trees]
+  cites             = [source.systems_plan, source.workbench_plan]
+}
+
+module "se_d14_junction" {
+  alias             = "M_D14"
+  within            = module.se_builders_subsystem
+  realizes          = [dp.se_d14_junction_builder]
+  inputs            = ["Snapshot junction kinds and scope members, payload records, and the graph layout."]
+  outputs           = ["S/C/F/? scope composition drawing specification and junction table rows."]
+  owns_state        = [state.se_d14_view]
+  dependencies      = [module.payload_embedding, module.records_projection, module.context_snapshots, module.se_layouts]
+  invariants        = ["Junction kinds are displayed exactly as delivered in the snapshot and never derived in the client.", "Unresolved scopes link to their matrix in the Design Matrix view."]
+  failure_behavior  = "Return an empty drawing when no assessed scopes exist."
+  acceptance_checks = [fr.se_d14_module_junction.criterion.d14_classification_derived_junctions, scenario.se_d4_d14_graphs]
+  cites             = [source.systems_plan, source.workbench_plan]
 }
 
 module "diagram_sink" {
@@ -259,267 +439,7 @@ module "diagram_sink" {
 }
 
 # ---------------------------------------------------------------------------
-# Realization modules for Systems Engineering primitives & index (4 leaf DPs)
-# ---------------------------------------------------------------------------
-
-module "se_text" {
-  alias             = "M3.3.3.1"
-  within            = module.systems_subsystem
-  realizes          = [dp.se_text_catalog]
-  inputs            = ["Diagram number (D1-D14) or glossary lookup."]
-  outputs           = ["Fixed plain-English About blocks (What, How, Who), DiagramInfo metadata, and SETerm glossary entries."]
-  owns_state        = [state.se_text_table]
-  dependencies      = []
-  invariants        = ["All fourteen diagrams D1-D14 have non-empty What, How, and Who plain-English entries.", "Fixed text never claims SysML conformance or XMI interchange."]
-  failure_behavior  = "Return zero-value lookup structs for unknown IDs without panicking."
-  acceptance_checks = [fr.se_diagram_explanations.criterion.complete_fourteen_about_entries, scenario.se_text_and_index_coverage]
-  cites             = source.systems_plan
-}
-
-module "se_grid" {
-  alias             = "M3.3.3.2"
-  within            = module.systems_subsystem
-  realizes          = [dp.se_grid_matrix_primitive]
-  inputs            = ["Row headers, column headers, cell values, symbol constants, and branch labels."]
-  outputs           = ["One or more accessible GridMatrix parts split at > 40 rows or > 40 columns by top-level branch."]
-  owns_state        = [state.se_grid_primitives]
-  dependencies      = []
-  invariants        = ["guardGrid preserves every row, column, and cell when splitting oversized matrices.", "Cell classes reuse x, off, zero, and unk without turning ? into 0."]
-  failure_behavior  = "Return an empty slice or single unsplit GridMatrix for empty inputs without panicking."
-  acceptance_checks = [fr.se_accessible_matrix_grid.criterion.lossless_accessible_grid_guard, scenario.se_grid_size_guard_split]
-  cites             = source.systems_plan
-}
-
-module "se_layouts" {
-  alias             = "M3.3.3.3"
-  within            = module.systems_subsystem
-  realizes          = [dp.se_layout_engines]
-  inputs            = ["Abstract tree nodes or laned box-and-edge graph definitions."]
-  outputs           = ["Deterministic integer-coordinate SVG layout structs (TreeDrawing, GraphDrawing)."]
-  owns_state        = [state.se_layout_primitives]
-  dependencies      = []
-  invariants        = ["No two placed boxes overlap in either layoutTree or layoutGraph.", "Every routed edge begins on its source box border and terminates on its target box border.", "All coordinates are deterministic integers."]
-  failure_behavior  = "Return empty drawings for empty node inputs without panicking."
-  acceptance_checks = [fr.se_geometric_layouts.criterion.non_overlapping_connected_geometry, scenario.se_layout_geometry_invariants]
-  cites             = source.systems_plan
-}
-
-module "se_index" {
-  alias        = "M3.3.3.5"
-  within       = module.systems_subsystem
-  realizes     = [dp.se_tab_index]
-  inputs       = ["DiagramInfo catalog, tabDefinitions, and all fourteen built SE diagram views."]
-  outputs      = ["Systems.Cards (14 index cards with HasData and HomeTitle) and Systems.Symbols dynamic legend."]
-  owns_state   = [state.se_tab_index_state]
-  dependencies = [module.core_tab_views, module.se_text, module.se_d1_dmm, module.se_d2_dsm, module.se_d3_mdm, module.se_d4_requirement, module.se_d5_decomposition, module.se_d6_rtm, module.se_d7_vcrm, module.se_d8_allocation, module.se_d9_module_structure, module.se_d10_n2, module.se_d11_propagation, module.se_d12_trade_study, module.se_d13_measures_tree, module.se_d14_junction]
-  invariants   = ["Exactly fourteen index cards are emitted in D1-D14 order.", "D1, D6, D11, and D14 link to their home tabs while the other ten link to se-dN anchors on the Systems tab.", "The symbol legend lists only symbols actually emitted by active GridMatrix views."]
-  failure_behavior  = "Mark HasData false for any empty view so gap cards remain navigable from the index."
-  acceptance_checks = [fr.se_diagram_index.criterion.complete_se_tab_index, scenario.se_text_and_index_coverage]
-  cites             = source.systems_plan
-}
-
-# ---------------------------------------------------------------------------
-# Realization modules for the 14 individual SE diagrams (D1-D14)
-# ---------------------------------------------------------------------------
-
-module "se_d1_dmm" {
-  alias             = "M_D1"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d1_dmm_builder]
-  inputs            = ["page.Matrices from core_tab_views."]
-  outputs           = ["masterMatrix view wrapper exposing D1 HasData and Architecture-tab master matrix reference."]
-  owns_state        = [state.se_d1_view]
-  dependencies      = [module.core_tab_views]
-  invariants        = ["D1 never duplicates or diverges from the architecture tab's master matrix.", "Design-order sorting and ? unknown cells are preserved identically."]
-  failure_behavior  = "Report HasData false when no master scope exists, rendering the documented gap message."
-  acceptance_checks = [fr.se_d1_dmm.criterion.d1_equals_master_matrix, scenario.se_d1_d2_d3_matrices]
-  cites             = source.systems_plan
-}
-
-module "se_d2_dsm" {
-  alias             = "M_D2"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d2_dsm_builder]
-  inputs            = ["Assessed master ScopeResult, pairing findings, coupling records, and GridMatrix helpers."]
-  outputs           = ["DSMView holding guarded DP x DP GridMatrix parts, cycle blocks, and pairing-finding codes."]
-  owns_state        = [state.se_d2_view]
-  dependencies      = [module.core_tab_views, module.se_grid]
-  invariants        = ["DSM is built only when a unique master pairing exists; no pairing is invented.", "Cycle blocks match ScopeResult.Cycles exactly."]
-  failure_behavior  = "Return empty Parts with PairingFindings populated so the template shows the unpaired gap card."
-  acceptance_checks = [fr.se_d2_dsm.criterion.d2_faithful_dsm, scenario.se_d1_d2_d3_matrices]
-  cites             = source.systems_plan
-}
-
-module "se_d3_mdm" {
-  alias             = "M_D3"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d3_mdm_builder]
-  inputs            = ["Builder indexes, effective needs, master matrix, core declarations, and GridMatrix helpers."]
-  outputs           = ["MDMView holding the domain summary count grid and per-domain-pair detail GridMatrix blocks."]
-  owns_state        = [state.se_d3_view]
-  dependencies      = [module.core_tab_views, module.se_grid]
-  invariants        = ["Every summary grid cell equals the exact mark count in its detail block.", "Domain pairs with no schema field are never drawn."]
-  failure_behavior  = "Emit gap blocks for absent block kinds (such as PVs) without dropping the summary grid."
-  acceptance_checks = [fr.se_d3_mdm.criterion.d3_accurate_mdm_counts, scenario.se_d1_d2_d3_matrices]
-  cites             = source.systems_plan
-}
-
-module "se_d4_requirement" {
-  alias             = "M_D4"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d4_requirement_builder]
-  inputs            = ["Core requirement/DP/criterion/scenario/constraint records, effective needs, and layoutGraph."]
-  outputs           = ["RequirementView with one laned SVG drawing and matching arrow table per root FR."]
-  owns_state        = [state.se_d4_view]
-  dependencies      = [module.core_tab_views, module.se_layouts]
-  invariants        = ["Every arrow corresponds to a typed schema reference or derived effective need.", "FRs lacking criteria, DPs, or scenarios emit dashed Not in source stub boxes."]
-  failure_behavior  = "Return empty RequirementView (triggering a gap card) when the model has no root FRs."
-  acceptance_checks = [fr.se_d4_requirement_diagram.criterion.d4_declared_requirement_arrows, scenario.se_d4_d14_graphs]
-  cites             = source.systems_plan
-}
-
-module "se_d5_decomposition" {
-  alias             = "M_D5"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d5_decomposition_builder]
-  inputs            = ["Sibling sets, hierarchy numbers, active/inactive DP sets, scope classifications, and layoutTree."]
-  outputs           = ["DecompositionView with mirrored FR/DP zigzag SVG tree and matching nested list."]
-  owns_state        = [state.se_d5_view]
-  dependencies      = [module.core_tab_views, module.se_layouts]
-  invariants        = ["SVG tree and nested list contain identical IDs and hierarchy numbers in identical order.", "Inactive DPs appear dashed with no child FRs."]
-  failure_behavior  = "Return empty DecompositionView when no FR hierarchy exists."
-  acceptance_checks = [fr.se_d5_decomposition_tree.criterion.d5_mirrored_zigzag_tree, scenario.se_d5_d9_d13_trees]
-  cites             = source.systems_plan
-}
-
-module "se_d6_rtm" {
-  alias             = "M_D6"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d6_rtm_builder]
-  inputs            = ["Active FRs, criteria, effective needs, stakeholders, leaf realizations, scenarios, and CandidateResult evidence."]
-  outputs           = ["RTMView containing one traceability row per criterion (plus criterion-less FRs) and full-chain count."]
-  owns_state        = [state.se_d6_view]
-  dependencies      = [module.core_tab_views]
-  invariants        = ["Every active criterion and every criterion-less FR receives a row.", "Unlinked evidence displays No recorded result and never implies a test pass."]
-  failure_behavior  = "Return empty RTMView when no active FRs exist."
-  acceptance_checks = [fr.se_d6_rtm.criterion.d6_criterion_traceability, scenario.se_d6_d12_tables]
-  cites             = source.systems_plan
-}
-
-module "se_d7_vcrm" {
-  alias             = "M_D7"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d7_vcrm_builder]
-  inputs            = ["Criteria grouped by FR, scenarios with kind and verifies refs, linked evidence, and GridMatrix helpers."]
-  outputs           = ["VCRMView containing guarded criterion-by-scenario GridMatrix parts with Count column and Recorded result row."]
-  owns_state        = [state.se_d7_view]
-  dependencies      = [module.core_tab_views, module.se_grid]
-  invariants        = ["Every V mark corresponds to an exact scenario.verifies reference.", "No verification method (test/analysis/inspection) is invented from scenario.kind."]
-  failure_behavior  = "Show Missing labels for unverified criteria and No criterion labels for empty scenarios."
-  acceptance_checks = [fr.se_d7_vcrm.criterion.d7_exact_verification_marks, scenario.se_d7_d8_d10_d11_matrices]
-  cites             = source.systems_plan
-}
-
-module "se_d8_allocation" {
-  alias             = "M_D8"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d8_allocation_builder]
-  inputs            = ["Active leaf DPs, realizing modules and PVs, declared states, owns_state/reads_state refs, and GridMatrix helpers."]
-  outputs           = ["AllocationView holding Realization GridMatrix parts and States (O/R) GridMatrix parts."]
-  owns_state        = [state.se_d8_view]
-  dependencies      = [module.core_tab_views, module.se_grid]
-  invariants        = ["Every R mark matches a declared module.realizes or pv.realizes reference.", "Omitted owns_state renders differently from explicit owns_state = []."]
-  failure_behavior  = "Mark unrealized leaf DPs with Not realized and omit empty state tables with a gap card."
-  acceptance_checks = [fr.se_d8_allocation_matrix.criterion.d8_exact_realization_and_state_marks, scenario.se_d7_d8_d10_d11_matrices]
-  cites             = source.systems_plan
-}
-
-module "se_d9_module_structure" {
-  alias             = "M_D9"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d9_module_structure_builder]
-  inputs            = ["Declared modules with contains/within links and contract fields, plus layoutTree."]
-  outputs           = ["ModuleStructureView with containment SVG tree, contract compartments, and matching nested list."]
-  owns_state        = [state.se_d9_view]
-  dependencies      = [module.core_tab_views, module.se_layouts]
-  invariants        = ["Every composition edge matches an authored contains/within relation.", "No connector lines are inferred from free-text inputs or outputs."]
-  failure_behavior  = "Render Not in source inside missing compartments and return empty view when no modules exist."
-  acceptance_checks = [fr.se_d9_module_structure.criterion.d9_exact_module_containment, scenario.se_d5_d9_d13_trees]
-  cites             = source.systems_plan
-}
-
-module "se_d10_n2" {
-  alias             = "M_D10"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d10_n2_builder]
-  inputs            = ["Declared modules, module.dependencies lists, and GridMatrix helpers."]
-  outputs           = ["N2View holding topologically ordered GridMatrix parts and strongly connected dependency cycles."]
-  owns_state        = [state.se_d10_view]
-  dependencies      = [module.core_tab_views, module.se_grid]
-  invariants        = ["Every D mark matches a declared module.dependencies reference.", "Omitted dependencies render Not declared distinctly from explicit dependencies = [].", "All strongly connected dependency cycles are boxed and listed."]
-  failure_behavior  = "Return empty N2View when no modules are declared."
-  acceptance_checks = [fr.se_d10_n2_chart.criterion.d10_exact_n2_dependencies, scenario.se_d7_d8_d10_d11_matrices]
-  cites             = source.systems_plan
-}
-
-module "se_d11_propagation" {
-  alias             = "M_D11"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d11_propagation_builder]
-  inputs            = ["Master assessment.Impacts, change scenarios (vary, expect_affected, expect_unaffected), and GridMatrix helpers."]
-  outputs           = ["PropagationView holding DP x FR GridMatrix parts and change-scenario comparison rows (agrees/differs/unknown)."]
-  owns_state        = [state.se_d11_view]
-  dependencies      = [module.core_tab_views, module.se_grid]
-  invariants        = ["Every row matches assessment.Impacts identically so D11 and the trace map cannot disagree.", "Unknown cells yield unknown in scenario comparisons rather than agrees."]
-  failure_behavior  = "Return empty PropagationView when no master impacts exist."
-  acceptance_checks = [fr.se_d11_change_propagation.criterion.d11_consistent_propagation_and_comparison, scenario.se_d7_d8_d10_d11_matrices]
-  cites             = source.systems_plan
-}
-
-module "se_d12_trade_study" {
-  alias             = "M_D12"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d12_trade_study_builder]
-  inputs            = ["Declared decisions, candidates, addressed FRs, and assessed CandidateResult feasibility/Wilson estimates."]
-  outputs           = ["TradeView containing one candidate comparison table per decision."]
-  owns_state        = [state.se_d12_view]
-  dependencies      = [module.core_tab_views]
-  invariants        = ["Cells list only DPs present in candidate.dps that control the row's FR.", "No weights, scores, or unassessed probabilities are fabricated; missing evidence displays Insufficient evidence."]
-  failure_behavior  = "Return empty TradeView (rendering a gap card) when no decisions are declared."
-  acceptance_checks = [fr.se_d12_trade_study.criterion.d12_faithful_trade_tables, scenario.se_d6_d12_tables]
-  cites             = source.systems_plan
-}
-
-module "se_d13_measures_tree" {
-  alias             = "M_D13"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d13_measures_tree_builder]
-  inputs            = ["Declared FR criteria, criterion.allocated_from edges, and layoutTree."]
-  outputs           = ["MeasuresView containing the criterion hierarchy SVG tree and matching nested list."]
-  owns_state        = [state.se_d13_view]
-  dependencies      = [module.core_tab_views, module.se_layouts]
-  invariants        = ["Every tree edge matches an exact criterion.allocated_from reference.", "Qualitative criteria without metric/op/value are tagged Not measurable."]
-  failure_behavior  = "Return empty MeasuresView when no criteria exist."
-  acceptance_checks = [fr.se_d13_measures_tree.criterion.d13_exact_allocation_tree, scenario.se_d5_d9_d13_trees]
-  cites             = source.systems_plan
-}
-
-module "se_d14_junction" {
-  alias             = "M_D14"
-  within            = module.se_builders_subsystem
-  realizes          = [dp.se_d14_junction_builder]
-  inputs            = ["Assessed ScopeResult classifications, pairings, realizing modules, and layoutGraph."]
-  outputs           = ["JunctionDiagramView holding S/C/F/? scope composition SVG drawings consistent with the engineering junction table."]
-  owns_state        = [state.se_d14_view]
-  dependencies      = [module.core_tab_views, module.se_layouts]
-  invariants        = ["Junction types derive strictly from ScopeResult.Classification (uncoupled->S, decoupled->C, coupled->F, unresolved->?).", "Unresolved scopes link directly to their matrix on the Architecture tab."]
-  failure_behavior  = "Return empty JunctionDiagramView when no assessed scopes exist."
-  acceptance_checks = [fr.se_d14_module_junction.criterion.d14_classification_derived_junctions, scenario.se_d4_d14_graphs]
-  cites             = source.systems_plan
-}
-
-# ---------------------------------------------------------------------------
-# Runtime execution flows (three CLI subcommands)
+# Runtime execution flows (three CLI subcommands and the browser session)
 # ---------------------------------------------------------------------------
 
 flow "version_command" {
@@ -547,31 +467,35 @@ flow "validate_command" {
 flow "diagram_command" {
   owner  = module.diagram_subsystem
   input  = "CLI invocation 'adhcl diagram [--profile ...] [--candidate ...] [--context ...] [-o FILE] [--] PATH'."
-  output = "Self-contained accessible HTML diagram on stdout or atomically replaced FILE, or blocked report on stderr."
+  output = "Self-contained interactive workbench page on stdout or atomically replaced FILE, or the requested context's blocked report on stderr."
   steps = [
     module.diagram_cli,
     module.diagram_bridge,
-    module.core_tab_views,
-    [module.trace_map, module.se_text, module.se_grid, module.se_layouts],
+    module.records_projection,
+    module.context_snapshots,
+    module.navigation_guide,
+    module.payload_embedding,
+    module.diagram_sink,
+  ]
+  cites = [source.diagram_plan, source.workbench_plan]
+}
+
+flow "workbench_session" {
+  owner  = module.diagram_renderer
+  input  = "A delivered workbench page opened in a browser with JavaScript enabled."
+  output = "Interactive overview, board, tree, matrix, decisions, risks, and six SE diagrams rendered from the embedded payload without network requests."
+  steps = [
+    module.workbench_shell,
+    [module.workbench_views, module.se_text, module.se_layouts],
     [
-      module.se_d1_dmm,
-      module.se_d2_dsm,
-      module.se_d3_mdm,
       module.se_d4_requirement,
       module.se_d5_decomposition,
       module.se_d6_rtm,
-      module.se_d7_vcrm,
-      module.se_d8_allocation,
       module.se_d9_module_structure,
-      module.se_d10_n2,
-      module.se_d11_propagation,
-      module.se_d12_trade_study,
       module.se_d13_measures_tree,
       module.se_d14_junction,
     ],
-    module.se_index,
-    module.diagram_renderer,
-    module.diagram_sink,
+    module.se_canvas,
   ]
-  cites = [source.diagram_plan, source.systems_plan]
+  cites = source.workbench_plan
 }

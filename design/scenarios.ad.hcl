@@ -1,6 +1,6 @@
 # Acceptance, change, and failure scenarios covering every active leaf FR
-# criterion across version, validate (V1-V12), diagram (D1-D12), and the
-# fourteen systems engineering diagrams (D1-D14).
+# criterion across version, validate (V1-V12), diagram (D1-D14), the workbench
+# shell and views (W1-W3), and the six systems engineering diagrams.
 
 # ---------------------------------------------------------------------------
 # Version & Validation scenarios (V1-V12 from docs/axiomatic-design.md)
@@ -10,7 +10,7 @@ scenario "v1_version_isolation" {
   kind              = "change"
   verifies          = [fr.report_version.criterion.exact_version_line]
   vary              = [dp.version_handler]
-  expect_affected   = [fr.report_version, fr.deliver_validation_report, fr.bridge_validated_snapshot, fr.build_core_tab_views]
+  expect_affected   = [fr.report_version, fr.deliver_validation_report, fr.bridge_validated_snapshot, fr.build_navigation_presets, fr.embed_workbench_payload]
   expect_unaffected = [fr.select_and_parse_source, fr.decode_and_resolve_graph, fr.select_snapshot, fr.assess_core, fr.assess_attachments, fr.deliver_diagram_bytes]
   under             = workload.semantic_changes
   description       = "V1: Change the linker-injected buildVersion while running in an unreadable directory; version succeeds without model access and reports embed the new identity."
@@ -99,8 +99,8 @@ scenario "v8_owner_isolation_change" {
   kind              = "change"
   verifies          = [fr.assess_attachments.criterion.isolated_owner_outcomes]
   vary              = [dp.local_owner_registry]
-  expect_affected   = [fr.assess_attachments, fr.deliver_validation_report, fr.bridge_validated_snapshot, fr.build_core_tab_views]
-  expect_unaffected = [fr.report_version, fr.select_and_parse_source, fr.decode_and_resolve_graph, fr.select_snapshot, fr.assess_core, fr.se_d1_dmm, fr.se_d2_dsm, fr.deliver_diagram_bytes]
+  expect_affected   = [fr.assess_attachments, fr.deliver_validation_report, fr.bridge_validated_snapshot, fr.build_context_snapshots]
+  expect_unaffected = [fr.report_version, fr.select_and_parse_source, fr.decode_and_resolve_graph, fr.select_snapshot, fr.assess_core, fr.se_d6_rtm, fr.se_d14_module_junction, fr.deliver_diagram_bytes]
   under             = workload.semantic_changes
   description       = "V8: Change a valid owner payload or layout under fixed contracts; core conclusions stay identical while only the owner result and report/engineering owner view update."
   steps = [
@@ -162,16 +162,16 @@ scenario "v12_symlink_escape" {
 # Diagram outer & core view scenarios (D1-D12 from diagram-implementation-plan.md)
 # ---------------------------------------------------------------------------
 
-scenario "d1_diagram_stdout_and_tabs" {
+scenario "d1_diagram_stdout_and_workbench" {
   kind        = "operational"
-  verifies    = [fr.build_core_tab_views.criterion.complete_core_tab_views]
+  verifies    = [fr.project_model_records.criterion.faithful_record_projection, fr.render_workbench_views.criterion.six_payload_faithful_views]
   under       = workload.semantic_changes
-  description = "D1: Run 'adhcl diagram examples/architecture.ad.hcl' and verify one complete HTML document on stdout with all reader tabs, single home rows, and empty stderr."
+  description = "D1: Run 'adhcl diagram examples/architecture.ad.hcl' and verify one complete HTML document on stdout with the embedded payload, the seven workbench views, and empty stderr."
   steps = [
     "Run 'adhcl diagram examples/architecture.ad.hcl'.",
-    "Expect exit code 0, empty stderr, and stdout containing Start, Business, Product, Architecture, Engineering, Trace and Impact, Risks and Evidence, Systems Engineering, and Guide tabs.",
+    "Expect exit code 0, empty stderr, one JSON payload element holding every declared record, and a rail listing Overview, Domain Board, Requirements Tree, Design Matrix, SE Diagrams, Decisions, and Risks and Findings.",
   ]
-  cites = source.diagram_plan
+  cites = [source.diagram_plan, source.workbench_plan]
 }
 
 scenario "d2_diagram_output_flags" {
@@ -188,14 +188,14 @@ scenario "d2_diagram_output_flags" {
 
 scenario "d3_diagram_byte_determinism" {
   kind        = "operational"
-  verifies    = [fr.build_trace_map.criterion.readable_deterministic_trace_map, fr.render_diagram_html.criterion.self_contained_escaped_accessible_page]
+  verifies    = [fr.embed_workbench_payload.criterion.deterministic_escaped_payload_document, fr.render_diagram_html.criterion.self_contained_escaped_accessible_page]
   under       = workload.semantic_changes
   description = "D3: Run 'adhcl diagram' twice on the same model; both outputs match byte for byte with zero timestamps or external network links."
   steps = [
     "Run 'adhcl diagram examples/architecture.ad.hcl' twice into two buffers.",
-    "Compare buffers byte-for-byte and verify no external http/https script/stylesheet/font references appear.",
+    "Compare buffers byte-for-byte and verify no external http/https script/stylesheet/font references appear and the payload JSON keys appear in the same order.",
   ]
-  cites = source.diagram_plan
+  cites = [source.diagram_plan, source.workbench_plan]
 }
 
 scenario "d4_diagram_overwrite_permissions" {
@@ -261,36 +261,36 @@ scenario "d8_diagram_cli_usage_errors" {
 
 scenario "d9_diagram_xss_escaping" {
   kind        = "failure"
-  verifies    = [fr.render_diagram_html.criterion.self_contained_escaped_accessible_page]
+  verifies    = [fr.render_diagram_html.criterion.self_contained_escaped_accessible_page, fr.embed_workbench_payload.criterion.deterministic_escaped_payload_document]
   under       = workload.semantic_changes
-  description = "D9: Author a model statement containing '<script>alert(1)</script>' and quotes; rendered HTML escapes the payload and adds no injected script element."
+  description = "D9: Author a model statement containing '</script><script>alert(1)</script>', quotes, '&', and U+2028; the JSON payload element escapes them, cannot be terminated early, and no script element is injected."
   steps = [
-    "Run 'adhcl diagram' on a valid model whose FR statement embeds '<script>alert(1)</script>\"&'.",
-    "Expect exit code 0, escaped text in the HTML output, and zero injected <script> elements.",
+    "Run 'adhcl diagram' on a valid model whose FR statement embeds '</script><script>alert(1)</script>\"&' and U+2028.",
+    "Expect exit code 0, exactly one JSON payload element and one app script element in the document, escaped characters inside the JSON, and the original text shown unchanged when the page loads in a browser.",
   ]
-  cites = source.diagram_plan
+  cites = [source.diagram_plan, source.workbench_plan]
 }
 
 scenario "d10_diagram_with_errors_delivers" {
   kind        = "operational"
   verifies    = [fr.bridge_validated_snapshot.criterion.shared_validation_assessment]
   under       = workload.semantic_changes
-  description = "D10: Run diagram on a complete assessment containing a failed_expectation error; exit code 0 and the rendered page displays the error finding."
+  description = "D10: Run diagram on a complete assessment containing a failed_expectation error; exit code 0 and the Risks and Findings view displays the error finding."
   steps = [
     "Run 'adhcl diagram' on a model whose core assessment completes with a failed_expectation finding.",
-    "Expect exit code 0 and the HTML page displaying the failed_expectation error code and count.",
+    "Expect exit code 0 and the payload findings and the Risks and Findings view showing the failed_expectation error code and count.",
   ]
   cites = source.diagram_plan
 }
 
 scenario "d11_diagram_manifest_directory_parity" {
   kind        = "operational"
-  verifies    = [fr.bridge_validated_snapshot.criterion.shared_validation_assessment, fr.build_core_tab_views.criterion.complete_core_tab_views]
+  verifies    = [fr.bridge_validated_snapshot.criterion.shared_validation_assessment, fr.project_model_records.criterion.faithful_record_projection]
   under       = workload.semantic_changes
-  description = "D11: Run validate and diagram on a core directory and on examples/project/model.ad.project.hcl; findings and owner outcomes in the page match validate."
+  description = "D11: Run validate and diagram on a core directory and on examples/project/model.ad.project.hcl; findings and owner outcomes in the payload match validate."
   steps = [
     "Run 'adhcl validate' and 'adhcl diagram' on examples/project/model.ad.project.hcl and on the design/ core directory.",
-    "Compare findings, scopes, and owner outcomes and expect exact parity.",
+    "Compare findings, scopes, and owner outcomes in the payload and expect exact parity.",
   ]
   cites = source.diagram_plan
 }
@@ -299,150 +299,180 @@ scenario "d12_diagram_candidate_context" {
   kind        = "operational"
   verifies    = [fr.bridge_validated_snapshot.criterion.shared_validation_assessment]
   under       = workload.semantic_changes
-  description = "D12: Run diagram with --candidate and --context; the rendered page shows the selected candidate/context and matrices matching validate."
+  description = "D12: Run diagram with --candidate and --context; the page opens on the requested context's snapshot and its matrices match validate."
   steps = [
     "Run 'adhcl diagram --context context.semantic_changes' on a multi-context design.",
-    "Expect the page header and matrices to match 'adhcl validate --context context.semantic_changes'.",
+    "Expect the initially active context and its matrices to match 'adhcl validate --context context.semantic_changes'.",
   ]
-  cites = source.diagram_plan
+  cites = [source.diagram_plan, source.workbench_plan]
+}
+
+scenario "d13_diagram_per_context_snapshots" {
+  kind        = "operational"
+  verifies    = [fr.build_context_snapshots.criterion.one_derived_snapshot_per_context, fr.bridge_validated_snapshot.criterion.shared_validation_assessment]
+  under       = workload.semantic_changes
+  description = "D13: Run diagram on a design that declares two operating contexts; the payload embeds the unconditional snapshot plus one per context, each equal to validate for that context, and a blocked requested context exits 1."
+  steps = [
+    "Run 'adhcl diagram' on a design with two declared contexts and compare each payload snapshot with 'adhcl validate' using no context and each context under the same profile and candidate.",
+    "Expect three snapshots with matching scopes, classifications, junction kinds, findings, and counts, and a requested context whose Snapshot is nil to write its diagnostics to stderr, exit 1, and leave an existing output file untouched.",
+  ]
+  cites = [source.diagram_plan, source.workbench_plan]
+}
+
+scenario "d14_diagram_navigation_presets" {
+  kind        = "operational"
+  verifies    = [fr.build_navigation_presets.criterion.generalized_navigation_presets]
+  under       = workload.semantic_changes
+  description = "D14: Run diagram on two differently shaped models (one with a coupled cycle and several top-level branches, one without a cycle); presets follow each model with no model-specific text."
+  steps = [
+    "Run 'adhcl diagram' on a model with three top-level FR branches, two source files with decisions, and a coupled scope, and on a model with one branch and no cycle.",
+    "Expect one branch filter and one focus preset per top-level branch, a Coupled cycle focus only in the first model, one decision filter per source file, scopes in hierarchy order, a guide entry for every finding code present, and no fixed branch or file names in either payload.",
+  ]
+  cites = source.workbench_plan
 }
 
 # ---------------------------------------------------------------------------
-# Systems Engineering subsystem & D1-D14 scenarios (from systems plan)
+# Workbench shell and view scenarios
 # ---------------------------------------------------------------------------
 
-scenario "se_text_and_index_coverage" {
+scenario "w1_workbench_keyboard_and_routing" {
   kind        = "operational"
-  verifies    = [fr.se_diagram_explanations.criterion.complete_fourteen_about_entries, fr.se_diagram_index.criterion.complete_se_tab_index]
+  verifies    = [fr.render_workbench_shell.criterion.keyboard_navigable_shell]
   under       = workload.semantic_changes
-  description = "Verify all fourteen SE diagrams have What/How/Who plain-English entries, fourteen Systems tab index cards, accurate HasData flags, home-tab links for D1/D6/D11/D14, and a dynamic used-symbol legend."
+  description = "W1: Drive the generated workbench by keyboard only; every view, the palette, the inspector, the guide, and the context switcher are reachable, and the URL hash restores the state."
   steps = [
-    "Build a diagram.Page on a complete model and on a minimal model.",
-    "Check that all 14 diagrams have non-empty What, How, and Who slices, 14 index cards exist with accurate HasData values, and Systems.Symbols lists only symbols present in active GridMatrix views.",
+    "Open the generated page in a headless browser, press keys 1 to 7, Cmd/Ctrl+K, /, ?, and Esc, switch the operating context, open an inspector target, and use its back control.",
+    "Reload with the resulting URL hash and expect the same view, context, and inspector target, no console error, and no network request; export the assessed JSON and expect it to equal the payload snapshot.",
   ]
-  cites = source.systems_plan
+  cites = source.workbench_plan
 }
 
-scenario "se_grid_size_guard_split" {
+scenario "w2_matrix_unknown_cells_preserved" {
   kind        = "operational"
-  verifies    = [fr.se_accessible_matrix_grid.criterion.lossless_accessible_grid_guard]
+  verifies    = [fr.render_workbench_views.criterion.six_payload_faithful_views]
   under       = workload.semantic_changes
-  description = "Feed a GridMatrix exceeding 40 rows or 40 columns across multiple top-level branches into guardGrid; verify it splits by branch without dropping any row, column, or cell."
+  description = "W2: Open the Design Matrix on a model with unknown influences in each matrix mode; unknown cells display ? and never 0, and the counts equal the payload counts."
   steps = [
-    "Construct a GridMatrix with 45 rows across two top-level branches.",
-    "Invoke guardGrid and assert the returned parts each respect the split and their union contains all 45 rows and every original cell value.",
+    "Generate a page for a model with an explicit unknown influence and open the fr_dp, ca_fr, and dp_mod modes at several scopes and depths with the impact DP set.",
+    "Expect every unknown cell to show ?, every count in the views to equal the matching payload count, and every impacted cell to match the payload impact set.",
   ]
-  cites = source.systems_plan
+  cites = source.workbench_plan
+}
+
+scenario "w3_payload_shape_change" {
+  kind              = "change"
+  verifies          = [fr.build_context_snapshots.criterion.one_derived_snapshot_per_context]
+  vary              = [dp.context_snapshot_builder]
+  expect_affected   = [fr.build_context_snapshots, fr.build_navigation_presets, fr.render_workbench_shell, fr.render_workbench_views, fr.se_d4_requirement_diagram, fr.se_d5_decomposition_tree, fr.se_d6_rtm, fr.se_d14_module_junction]
+  expect_unaffected = [fr.project_model_records, fr.embed_workbench_payload, fr.se_diagram_explanations, fr.se_geometric_layouts, fr.se_d9_module_structure, fr.se_d13_measures_tree, fr.deliver_diagram_bytes, fr.parse_diagram_request, fr.report_version]
+  under             = workload.semantic_changes
+  description       = "W3: Change a snapshot field name or shape; the navigation presets, shell, views, and the four snapshot-reading SE diagrams must change with it, while record projection, embedding, layouts, text, and the context-free diagrams stay untouched."
+  steps = [
+    "Rename one snapshot key in snapshots.go and observe which client functions and Go tests fail.",
+    "Expect only the navigation builder, shell, six views, and the D4, D5, D6, and D14 builders to need updates.",
+  ]
+  cites = source.workbench_plan
+}
+
+# ---------------------------------------------------------------------------
+# Systems Engineering subsystem scenarios (six kept diagrams)
+# ---------------------------------------------------------------------------
+
+scenario "se_text_coverage" {
+  kind        = "operational"
+  verifies    = [fr.se_diagram_explanations.criterion.complete_six_about_entries]
+  under       = workload.semantic_changes
+  description = "Verify all six SE diagrams have What/How/Who plain-English entries and no text claims SysML conformance."
+  steps = [
+    "Load the workbench script in a test harness on a complete model and on a minimal model.",
+    "Check that the six diagrams each have non-empty What, How, and Who entries and that no entry contains a SysML conformance claim.",
+  ]
+  cites = [source.systems_plan, source.workbench_plan]
 }
 
 scenario "se_layout_geometry_invariants" {
   kind        = "operational"
   verifies    = [fr.se_geometric_layouts.criterion.non_overlapping_connected_geometry]
   under       = workload.semantic_changes
-  description = "Exercise layoutTree and layoutGraph on multi-level hierarchies and laned graphs; assert zero overlapping boxes, border-anchored edges, and deterministic integer coordinates."
+  description = "Exercise the tree and graph layouts on multi-level hierarchies and laned graphs; assert zero overlapping boxes, border-anchored edges, and deterministic integer coordinates."
   steps = [
-    "Run layoutTree and layoutGraph twice on identical multi-branch inputs.",
+    "Run the tree and graph layouts twice on identical multi-branch inputs.",
     "Assert pairwise box intersections are empty, every edge starts and ends on its source and target box borders, and both runs produce identical coordinates.",
   ]
-  cites = source.systems_plan
+  cites = [source.systems_plan, source.workbench_plan]
 }
 
-scenario "se_d1_d2_d3_matrices" {
+scenario "se_canvas_navigation_and_export" {
   kind        = "operational"
-  verifies    = [fr.se_d1_dmm.criterion.d1_equals_master_matrix, fr.se_d2_dsm.criterion.d2_faithful_dsm, fr.se_d3_mdm.criterion.d3_accurate_mdm_counts]
+  verifies    = [fr.se_diagram_canvas.criterion.usable_diagram_canvas]
   under       = workload.semantic_changes
-  description = "Verify D1 (DMM), D2 (DSM), and D3 (MDM) against decoupled, coupled, ambiguous, and minimal models."
+  description = "Operate the SE canvas by pointer and by keyboard on a model that lacks scenarios for one diagram; six tabs, pan, zoom, fit-to-view, one gap card, and a PNG export without network requests."
   steps = [
-    "Build diagram views for examples/architecture.ad.hcl, a coupled fixture, and an ambiguous-pairing fixture.",
-    "Assert D1 matches the master matrix and design order, D2 places no mark above the diagonal when decoupled, boxes cycles when coupled, and emits a gap card when ambiguous.",
-    "Assert every D3 summary count equals the exact mark count in its detail GridMatrix and absent PVs render a gap block.",
+    "Open the SE Diagrams view in a headless browser, move through the six segmented tabs with the keyboard, zoom, pan, fit to view, and export a PNG.",
+    "Assert six tabs, working pan and zoom, a gap card for the diagram without source data, an export file that matches the visible drawing, and zero network requests.",
   ]
-  cites = source.systems_plan
+  cites = source.workbench_plan
 }
 
 scenario "se_d4_d14_graphs" {
   kind        = "operational"
   verifies    = [fr.se_d4_requirement_diagram.criterion.d4_declared_requirement_arrows, fr.se_d14_module_junction.criterion.d14_classification_derived_junctions]
   under       = workload.semantic_changes
-  description = "Verify D4 (Requirement Diagram) and D14 (Module Junction Diagram) SVG graphs and tables."
+  description = "Verify D4 (Requirement Diagram) and D14 (Module Junction Diagram) drawings and tables."
   steps = [
-    "Build diagram views on a hierarchical model with missing criteria on one FR and uncoupled, decoupled, coupled, and unresolved scopes.",
-    "Assert every D4 arrow traces to a declared ref or effective need, missing criteria emit one stub box, and D14 maps uncoupled->S, decoupled->C, coupled->F, and unresolved->? consistently with the junction table.",
+    "Generate a page for a hierarchical model with missing criteria on one FR and uncoupled, decoupled, coupled, and unresolved scopes.",
+    "Assert every D4 arrow traces to a declared ref or inherited need, the Coupled cycle focus exists only for the coupled model, missing criteria emit one stub box, and D14 shows S, C, F, and ? exactly as delivered in the snapshot with unresolved scopes linking to their matrix.",
   ]
-  cites = source.systems_plan
+  cites = [source.systems_plan, source.workbench_plan]
 }
 
 scenario "se_d5_d9_d13_trees" {
   kind        = "operational"
   verifies    = [fr.se_d5_decomposition_tree.criterion.d5_mirrored_zigzag_tree, fr.se_d9_module_structure.criterion.d9_exact_module_containment, fr.se_d13_measures_tree.criterion.d13_exact_allocation_tree]
   under       = workload.semantic_changes
-  description = "Verify D5 (Functional Decomposition Tree), D9 (Module Structure Diagram), and D13 (Measures Tree) SVG trees and nested lists."
+  description = "Verify D5 (Functional Decomposition Tree), D9 (Module Structure Diagram), and D13 (Measures Tree) drawings."
   steps = [
-    "Build diagram views on a hierarchical model containing rejected DPs, composite modules, omitted invariants, and allocated_from criteria (both operational and qualitative).",
-    "Assert D5 SVG and nested list match hierarchy numbers with rejected DPs dashed, D9 draws only contains/within edges with Not in source gaps and no inferred port connectors, and D13 matches allocated_from links with qualitative criteria tagged Not measurable.",
+    "Generate a page for a hierarchical model containing rejected DPs, composite modules, omitted invariants, and allocated_from criteria (both operational and qualitative).",
+    "Assert D5 matches payload hierarchy numbers with rejected DPs dashed, D9 draws only contains/within edges with Not in source gaps and no inferred port connectors, and D13 matches allocated_from links with qualitative criteria tagged Not measurable.",
   ]
-  cites = source.systems_plan
+  cites = [source.systems_plan, source.workbench_plan]
 }
 
-scenario "se_d6_d12_tables" {
+scenario "se_d6_rtm_table" {
   kind        = "operational"
-  verifies    = [fr.se_d6_rtm.criterion.d6_criterion_traceability, fr.se_d12_trade_study.criterion.d12_faithful_trade_tables]
+  verifies    = [fr.se_d6_rtm.criterion.d6_criterion_traceability]
   under       = workload.semantic_changes
-  description = "Verify D6 (Requirements Traceability Matrix) and D12 (Trade Study Table) rows, links, and honest missing-evidence labels."
+  description = "Verify D6 (Requirements Traceability Matrix) rows, links, honest missing-evidence labels, and the CSV export."
   steps = [
-    "Build diagram views on a model with multiple decisions, selected/rejected candidates, and criteria with and without evidence.",
-    "Assert D6 emits one row per criterion plus one per criterion-less FR with No recorded result where unlinked, and D12 shows exact candidate DP intersections and Insufficient evidence without fabricated scores.",
+    "Generate a page for a model with criteria with and without scenarios and evidence, and export the RTM as CSV.",
+    "Assert one row per criterion plus one per criterion-less FR, No recorded result where unlinked, and a CSV file whose rows equal the table rows.",
   ]
-  cites = source.systems_plan
-}
-
-scenario "se_d7_d8_d10_d11_matrices" {
-  kind        = "operational"
-  verifies    = [fr.se_d7_vcrm.criterion.d7_exact_verification_marks, fr.se_d8_allocation_matrix.criterion.d8_exact_realization_and_state_marks, fr.se_d10_n2_chart.criterion.d10_exact_n2_dependencies, fr.se_d11_change_propagation.criterion.d11_consistent_propagation_and_comparison]
-  under       = workload.semantic_changes
-  description = "Verify D7 (VCRM), D8 (Allocation Matrix), D10 (N2 Chart), and D11 (Change Propagation Matrix and scenario comparison)."
-  steps = [
-    "Build diagram views on fixtures exercising scenario.verifies, module/PV realizes, owns_state/reads_state, module.dependencies cycles, omitted vs empty declarations, and change scenarios.",
-    "Assert D7 V marks match verifies, D8 R/O marks match realizes and state declarations, D10 boxes dependency cycles and distinguishes omitted dependencies, and D11 matches assessment.Impacts while comparing change scenarios as agrees, differs, or unknown.",
-  ]
-  cites = source.systems_plan
+  cites = [source.systems_plan, source.workbench_plan]
 }
 
 scenario "se_builder_independence_change" {
   kind              = "change"
-  verifies          = [fr.se_d2_dsm.criterion.d2_faithful_dsm, fr.se_diagram_index.criterion.complete_se_tab_index]
-  vary              = [dp.se_d2_dsm_builder]
-  expect_affected   = [fr.se_d2_dsm, fr.se_diagram_index, fr.render_diagram_html]
-  expect_unaffected = [fr.se_d1_dmm, fr.se_d3_mdm, fr.se_d4_requirement_diagram, fr.se_d5_decomposition_tree, fr.se_d6_rtm, fr.se_d7_vcrm, fr.se_d8_allocation_matrix, fr.se_d9_module_structure, fr.se_d10_n2_chart, fr.se_d11_change_propagation, fr.se_d12_trade_study, fr.se_d13_measures_tree, fr.se_d14_module_junction, fr.build_trace_map, fr.deliver_diagram_bytes]
+  verifies          = [fr.se_d6_rtm.criterion.d6_criterion_traceability]
+  vary              = [dp.se_d6_rtm_builder]
+  expect_affected   = [fr.se_d6_rtm, fr.se_diagram_canvas]
+  expect_unaffected = [fr.se_d4_requirement_diagram, fr.se_d5_decomposition_tree, fr.se_d9_module_structure, fr.se_d13_measures_tree, fr.se_d14_module_junction, fr.se_geometric_layouts, fr.se_diagram_explanations, fr.render_workbench_views, fr.render_workbench_shell, fr.deliver_diagram_bytes]
   under             = workload.semantic_changes
-  description       = "Varying one SE diagram builder (D2 DSM) affects only D2, the Systems tab index, and HTML rendering; all thirteen sibling SE builders remain unaffected."
+  description       = "Varying one SE diagram builder (D6 RTM) affects only D6 and the shared canvas; the five sibling SE builders, layouts, text, and the six workbench views remain unaffected."
   steps = [
-    "Modify formatting or cycle presentation inside systems_dsm.go without changing builder indexes or GridMatrix contracts.",
-    "Run diagram unit tests across all fourteen builders and assert only D2 output, D2 index/legend aggregation, and rendered HTML change.",
+    "Modify the RTM row construction in workbench.js without changing payload fields or the layout functions.",
+    "Run the client unit tests across all six builders and assert only D6 output and its canvas tab change.",
   ]
-  cites = [source.axiomatic_design_doc, source.systems_plan]
-}
-
-scenario "se_trace_map_contrast_and_edges" {
-  kind        = "operational"
-  verifies    = [fr.build_trace_map.criterion.readable_deterministic_trace_map]
-  under       = workload.semantic_changes
-  description = "Verify trace map draws influence edges only for the selected DP and preserves >= 4.5:1 text contrast on non-selected boxes."
-  steps = [
-    "Generate an HTML diagram on a multi-DP model and inspect the trace map SVG with and without JavaScript.",
-    "Assert only edges for DefaultImpact (or the clicked DP) are drawn and non-impacted box text maintains >= 4.5:1 contrast.",
-  ]
-  cites = source.systems_plan
+  cites = [source.axiomatic_design_doc, source.workbench_plan]
 }
 
 scenario "se_browser_reflow_and_contrast" {
   kind        = "operational"
   verifies    = [fr.render_diagram_html.criterion.self_contained_escaped_accessible_page]
   under       = workload.semantic_changes
-  description = "Open generated pages in a headless browser at 390 px and 1280 px widths; assert zero console errors, no horizontal page overflow beyond viewport width, and single gap tags."
+  description = "Open generated pages in a headless browser at 390 px and 1280 px widths; assert zero console errors, no horizontal page overflow beyond viewport width, the noscript notice with JavaScript disabled, and keyboard focus visible on every control."
   steps = [
-    "Run the diagram browser accessibility test on generated HTML pages at 390 x 844 and 1280 x 900 viewports.",
-    "Assert zero browser console errors, document scrollWidth <= viewport width on every tab, and one gap tag per missing field.",
+    "Run the diagram browser accessibility test on generated HTML pages at 390 x 844 and 1280 x 900 viewports, once with JavaScript enabled and once disabled.",
+    "Assert zero browser console errors, document scrollWidth <= viewport width in every view, the noscript notice when JavaScript is disabled, and text contrast of at least 4.5:1.",
   ]
-  cites = source.systems_plan
+  cites = [source.systems_plan, source.workbench_plan]
 }

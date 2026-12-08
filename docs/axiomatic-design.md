@@ -194,57 +194,51 @@ Require the declared role, exact contract, and available registry label. Validat
 
 No external observation input or behavior resolver exists in the proposed v0.1.0 interface. Binding and behavior owners therefore report `unknown` with an unavailable-input cause. They must still fully assess payloads and subjects. Do not return fabricated matches or resolved targets.
 
-The view owner assesses its payload but does not render HTML during `validate`. The separate `diagram` operation renders HTML from the validation result; its tab order is fixed and does not use the view attachment layout.
+The view owner assesses its payload but does not render HTML during `validate`. The separate `diagram` operation renders HTML from the validation result. Its workbench has one fixed set of views and does not use the view attachment layout.
 
 Unknown external evidence alone is not an operation failure. Invalid required attachments and failed owners are failures. Report composition separately from implementation conformance. A successful validation result does not establish a binding match or behavioral correspondence.
 
 ### Diagram delivery
 
-FR0 delivers an HTML diagram. DP0 adds a command that reuses the validation pipeline. The proposed criteria and controls are:
+The `.ad.hcl` specification under [`design/`](../design/) is the current model of the diagram command: `design/diagram.ad.hcl` holds the decomposition below and `design/systems.ad.hcl` holds the systems engineering subsystem. The [diagram workbench plan](plans/diagram-workbench-plan.md) records the decisions, the payload contract, and the acceptance tests. The [diagram plan](plans/diagram-implementation-plan.md) records the command contract.
+
+FR3 generates one deterministic, self-contained, accessible, interactive HTML workbench with six systems engineering diagrams. DP3 is the diagram pipeline. Go derives every design fact, the page embeds the facts as one JSON payload, and a generic script in the page draws the views in the browser. The page needs JavaScript and shows a notice without it. The criteria and controls are:
 
 | FR | Outcome | DP |
 |---|---|---|
-| FR1 | Accept one valid request or report a usage error. | DP1 parses the diagram arguments. |
-| FR2 | Use the same assessment as validation. | DP2 exposes the selected snapshot and findings. |
-| FR3 | Show the declared records, assessed effects, and gaps. | DP3 builds the view model and trace map. |
-| FR4 | Present a self-contained, accessible page with one tab for each reader. | DP4 renders embedded HTML, CSS, and script. |
-| FR5 | Deliver the page or preserve the old file. | DP5 buffers output and replaces files after a complete render. |
+| FR3.1 | Accept one valid request or report a usage error. | DP3.1 parses the diagram arguments. |
+| FR3.2 | Use the same assessment as validation, once for each operating context. | DP3.2 runs the validation pipeline for the unconditional context and for each declared context. |
+| FR3.3 | Build the payload: the declared records, one assessed snapshot for each operating context, and the navigation presets. | DP3.3 is a pure payload builder. |
+| FR3.4 | Render the payload as one self-contained, accessible workbench page. | DP3.4 is the embedded renderer. |
+| FR3.5 | Deliver the page or preserve the old file. | DP3.5 buffers the output and replaces a file only after a complete render. |
 
-Rows are outcomes and columns are controls. This proposed influence model is not a proof of independence:
+The design declares this order and classifies the set as decoupled: DP3.1, DP3.2, DP3.3, DP3.4, DP3.5. The requested context decides the exit status. If its assessment is blocked, the command writes the report to stderr and leaves the output file unchanged. A blocked assessment of another context makes that snapshot unavailable and is not an error.
 
-| | DP1 | DP2 | DP3 | DP4 | DP5 |
-|---|---|---|---|---|---|
-| FR1 | X | 0 | 0 | 0 | 0 |
-| FR2 | X | X | 0 | 0 | 0 |
-| FR3 | 0 | X | X | 0 | 0 |
-| FR4 | 0 | 0 | X | X | 0 |
-| FR5 | X | 0 | 0 | 0 | X |
+The payload builder FR3.3 has three decoupled children: the record projection, the context snapshots, and the navigation presets with the guide text. The renderer FR3.4 has four decoupled children, in this order:
 
-DP1 selects the input and output. DP2 supplies the result read by DP3. DP4 reads the view model but does not derive findings. DP5 treats the rendered page as bytes. Under these conditions the model is decoupled: establish DP1, DP2, DP3, and DP4 in that order; DP5 depends on DP1. Shared process and output failures remain risks. The [diagram plan](plans/diagram-implementation-plan.md) records the scope and acceptance scenarios.
+1. The payload embedder builds the HTML document, with the notice for readers without JavaScript.
+2. The workbench shell provides the view rail, URL routing, search, the inspector, the guide, the operating-context switcher, the exports, and the keyboard shortcuts.
+3. The workbench views draw Overview, Domain Board, Requirements Tree, Design Matrix, Decisions, and Risks & Findings.
+4. The systems engineering subsystem draws SE Diagrams.
+
+The page lists its seven views in this order: Overview, Domain Board, Requirements Tree, Design Matrix, SE Diagrams, Decisions, Risks & Findings. Each view reads the active snapshot and computes no design fact. A cell with an unknown value shows `?` and never `0`.
 
 ### Systems engineering diagrams
 
-The [systems engineering diagrams plan](plans/systems-engineering-diagrams-plan.md) adds fourteen standard diagrams to the page. It decomposes FR3 and DP3. The proposed criteria and controls are:
+The [systems engineering diagrams plan](plans/systems-engineering-diagrams-plan.md) introduced the diagrams, and the [diagram workbench plan](plans/diagram-workbench-plan.md) keeps six of them. The subsystem is the decomposition of FR3.4.4 and DP3.4.4 in `design/systems.ad.hcl`. The criteria and controls are:
 
 | FR | Outcome | DP |
 |---|---|---|
-| FR3.1 | Each diagram says what it is, how to use it, and who reads it. | DP3.1 holds the fixed text of each diagram in one table, `systems_text.go`. |
-| FR3.2 | Every matrix uses one accessible form and keeps every row and column. | DP3.2 is the general matrix view `GridMatrix`, its template, and the size guard, `grid.go`. |
-| FR3.3 | Trees and graphs have no overlapping boxes, and each edge ends on its two boxes. | DP3.3 is two model-free layouts, `layout_tree.go` and `layout_graph.go`. |
-| FR3.4 | Each diagram shows only links that the model declares or the tool derives. | DP3.4 is one pure builder for each diagram, `systems_*.go`. |
-| FR3.5 | The reader finds each diagram from one index, also when it extends a view on another tab. | DP3.5 is the systems tab, its index cards, and the `se-dN` anchors. |
+| FR3.4.4.1 | Each diagram says what it is, how to use it, and who reads it. | DP3.4.4.1 is the fixed text catalog. |
+| FR3.4.4.2 | Trees and graphs have no overlapping boxes, and each edge ends on its two boxes. | DP3.4.4.2 is two model-free layout functions, one for trees and one for graphs. |
+| FR3.4.4.3 | Each diagram shows only links that the model declares or the tool derives. | DP3.4.4.3 is one pure builder for each of the six diagrams. |
+| FR3.4.4.4 | The reader opens each diagram from one tab strip on one canvas with pan, zoom, fit, and PNG export. | DP3.4.4.4 is the canvas controller. |
 
-| | DP3.1 | DP3.2 | DP3.3 | DP3.4 | DP3.5 |
-|---|---|---|---|---|---|
-| FR3.1 | X | 0 | 0 | 0 | 0 |
-| FR3.2 | 0 | X | 0 | 0 | 0 |
-| FR3.3 | 0 | 0 | X | 0 | 0 |
-| FR3.4 | 0 | X | X | X | 0 |
-| FR3.5 | X | 0 | 0 | X | X |
+The design declares the order DP3.4.4.1, DP3.4.4.2, DP3.4.4.3, DP3.4.4.4 and classifies the set as decoupled: the builders use the layouts, and the canvas reads the text and the finished drawings.
 
-The builders emit `GridMatrix` values and use the layouts, so DP3.2 and DP3.3 come before DP3.4. The index reads the fixed text and asks each view whether it has data, so DP3.5 comes last. The model is decoupled in the order DP3.1, DP3.2, DP3.3, DP3.4, DP3.5.
+The six diagrams are Module Junction, Measures Tree, Module Structure, Traceability Matrix, Functional Decomposition, and Requirement Diagram. The design classifies the six builders as an uncoupled sibling set. Each builder reads the payload, and no builder reads the output of another. A change to one diagram therefore cannot change another diagram. A diagram without source data shows a gap card.
 
-Inside DP3.4 the fourteen builders form one uncoupled sibling set. Each builder reads the assessment result and the shared indexes, and no builder reads the output of another. A change to one diagram therefore cannot change another diagram. Two pairs show the same data on purpose: the change propagation matrix and the change impact table read the same impact sets, and the junction diagram and the junction table read the same classifications. They cannot disagree because they share the source, not because one copies the other.
+The page does not draw the design structure matrix, the multi-domain matrix, the verification cross-reference matrix, the allocation matrix, or the module dependency N² chart from that earlier plan. The domain mapping matrix moved into the Design Matrix view. The change propagation matrix became the impact selection of that view and of the inspector. The trade study table moved into the Decisions view. The page names the diagrams by their form and is not a SysML model file.
 
 ## Composition and change control
 

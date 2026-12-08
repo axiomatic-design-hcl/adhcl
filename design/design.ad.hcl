@@ -2,7 +2,8 @@
 # assumptions, and Level 0 / Level 1 architecture for the adhcl CLI tool.
 #
 # This model describes the implemented adhcl tool (version, validate, and
-# diagram including the fourteen systems engineering diagrams). Authored
+# diagram including the interactive workbench with six systems engineering
+# diagrams). Authored
 # influences and matrices represent the design's causal model; they do not
 # establish reviewed support or empirical proof.
 
@@ -21,6 +22,11 @@ source "systems_plan" {
   url   = "../docs/plans/systems-engineering-diagrams-plan.md"
 }
 
+source "workbench_plan" {
+  title = "Diagram workbench plan"
+  url   = "../docs/plans/diagram-workbench-plan.md"
+}
+
 source "readme" {
   title = "adhcl README and command reference"
   url   = "../README.md"
@@ -32,10 +38,10 @@ source "spec_pin" {
 }
 
 design "adhcl" {
-  boundary = "Offline, read-only Go command-line tool adhcl covering the version, validate, and diagram subcommands (including the fourteen systems engineering diagrams D1-D14) over requirements_hcl/core/1 files, immediate core directories, and explicit .ad.project.hcl manifests with three built-in owners. Excludes expression evaluation, network access, plugin installation, live infrastructure observation, external behavior model resolution, watch servers, SysML XMI interchange, and proof of system implementation."
+  boundary = "Offline, read-only Go command-line tool adhcl covering the version, validate, and diagram subcommands over requirements_hcl/core/1 files, immediate core directories, and explicit .ad.project.hcl manifests with three built-in owners. The diagram subcommand emits one self-contained interactive design workbench (seven views, an operating-context switcher, and six systems engineering diagrams: requirement diagram, functional decomposition tree, requirements traceability matrix, module structure, measures tree, and module junction). Excludes expression evaluation, network access, plugin installation, live infrastructure observation, external behavior model resolution, watch servers, SysML XMI interchange, and proof of system implementation."
   level    = "architecture"
   workload = workload.semantic_changes
-  cites    = [source.axiomatic_design_doc, source.diagram_plan, source.systems_plan, source.readme, source.spec_pin]
+  cites    = [source.axiomatic_design_doc, source.diagram_plan, source.systems_plan, source.workbench_plan, source.readme, source.spec_pin]
 }
 
 workload "semantic_changes" {
@@ -111,26 +117,26 @@ need "reliable_status_and_locations" {
 }
 
 need "visual_design_diagram" {
-  statement   = "Generate one self-contained, accessible HTML diagram from any assessed model to stdout or a file, matching validate findings and highlighting change impact."
-  why         = "Handwritten diagrams go out of date and readers need role-focused tabs and interactive DP impact inspection."
+  statement   = "Generate one self-contained, accessible, interactive HTML design workbench from any assessed model to stdout or a file, matching validate findings for every operating context and highlighting change impact."
+  why         = "Handwritten diagrams go out of date and readers need one navigable workbench for overview, board, requirements tree, design matrix, decisions, risks, and DP impact inspection."
   stakeholder = stakeholder.reviewer
   origin      = "source"
-  cites       = [source.diagram_plan, source.readme]
+  cites       = [source.diagram_plan, source.workbench_plan, source.readme]
 }
 
 need "systems_engineering_views" {
-  statement   = "Inspect fourteen standard systems engineering diagrams derived strictly from declared model links and assessed results, each explained in plain English."
-  why         = "Systems engineers, testers, and reviewers use standard views (DMM, DSM, MDM, RTM, VCRM, N2, trees, and trade studies) without translating Axiomatic Design terminology by hand."
+  statement   = "Inspect six standard systems engineering diagrams (requirement diagram, functional decomposition tree, requirements traceability matrix, module structure, measures tree, and module junction) derived strictly from declared model links and assessed results, each explained in plain English."
+  why         = "Systems engineers, testers, and reviewers use standard views (requirements, trees, and traceability) without translating Axiomatic Design terminology by hand."
   stakeholder = stakeholder.reviewer
   origin      = "source"
-  cites       = [source.systems_plan, source.readme]
+  cites       = [source.systems_plan, source.workbench_plan, source.readme]
 }
 
 constraint "go_native_hcl" {
   kind      = "technology"
-  statement = "Implement in Go 1.26+ (toolchain go1.26.11) using only github.com/hashicorp/hcl/v2 and github.com/zclconf/go-cty as direct dependencies; render HTML and SVG with stdlib html/template and embed without Mermaid, Graphviz, or external diagram libraries."
+  statement = "Implement in Go 1.26+ (toolchain go1.26.11) using only github.com/hashicorp/hcl/v2 and github.com/zclconf/go-cty as direct dependencies; assemble the page with stdlib html/template and embedded assets, and write the client script by hand without Mermaid, Graphviz, or external diagram or JavaScript libraries."
   origin    = "source"
-  cites     = [source.axiomatic_design_doc, source.diagram_plan, source.readme]
+  cites     = [source.axiomatic_design_doc, source.diagram_plan, source.workbench_plan, source.readme]
 }
 
 constraint "offline_read_only" {
@@ -149,16 +155,16 @@ constraint "pinned_core_v1" {
 
 constraint "self_contained_accessible_html" {
   kind      = "usability"
-  statement = "Output one byte-deterministic, self-contained HTML page with zero network requests, context-escaped model strings, WCAG 2.2 AA compliance (including 390 px reflow and 4.5:1 contrast), keyboard navigation, no-JS readability, and plain-English fixed text."
+  statement = "Output one byte-deterministic, self-contained HTML page with zero network requests, a noscript notice (the workbench requires JavaScript and prints through its print stylesheet), context-escaped model strings including JSON-in-script escaping, keyboard navigation, WCAG 2.2 AA compliance (including 390 px reflow and 4.5:1 contrast), and plain-English fixed text."
   origin    = "source"
-  cites     = [source.diagram_plan, source.systems_plan]
+  cites     = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }
 
 constraint "no_derived_logic_in_presentation" {
   kind      = "architecture"
-  statement = "Go code derives every design finding, cell, layout coordinate, and impact set. Templates and client script compute no design facts, never invent links, and never display ? as 0."
+  statement = "Go derives every design fact: records, matrices, classifications, cycles, junction kinds, design orders, cell counts, impacts, verified criteria, findings and counts, inherited needs, and hierarchy numbers. The client script only indexes, filters, searches, lays out geometry, and renders; it never invents links and never shows ? as 0."
   origin    = "source"
-  cites     = [source.diagram_plan, source.systems_plan]
+  cites     = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }
 
 constraint "not_sysml" {
@@ -283,19 +289,19 @@ fr "generate_diagram" {
   alias      = "FR3"
   parent     = dp.command_router
   need       = [need.visual_design_diagram, need.systems_engineering_views]
-  statement  = "Generate one deterministic, self-contained, accessible HTML design and systems engineering diagram from the same assessed snapshot as validate."
+  statement  = "Generate one deterministic, self-contained, accessible interactive HTML design workbench, with six systems engineering diagrams, from the same assessed snapshots as validate."
   bounded_by = [constraint.go_native_hcl, constraint.offline_read_only, constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation, constraint.not_sysml]
-  cites      = [source.diagram_plan, source.systems_plan]
+  cites      = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 
   criterion "faithful_html_diagram" {
-    statement      = "adhcl diagram delivers a byte-deterministic, self-contained WCAG 2.2 AA HTML page whose findings, scopes, impacts, and fourteen systems engineering diagrams match validate, or writes blocked diagnostics to stderr without modifying an existing output file."
-    metric         = "diagram delivers deterministic self-contained accessible HTML matching validate findings or preserves output file on blocked assessment"
+    statement      = "adhcl diagram delivers a byte-deterministic, self-contained WCAG 2.2 AA HTML workbench whose findings, scopes, impacts, and six systems engineering diagrams match validate for every operating context, or writes the requested context's blocked diagnostics to stderr without modifying an existing output file."
+    metric         = "diagram delivers a deterministic self-contained accessible workbench matching validate findings per operating context or preserves output file on blocked assessment"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
     allocated_from = fr.cli_execution.criterion.traceable_cli_result
     origin         = "proposed"
-    cites          = [source.diagram_plan, source.systems_plan]
+    cites          = [source.diagram_plan, source.systems_plan, source.workbench_plan]
   }
 }
 
@@ -327,11 +333,11 @@ dp "validation_pipeline" {
 dp "diagram_pipeline" {
   alias          = "DP3"
   controls       = [fr.generate_diagram]
-  responsibility = "Run the diagram subcommand by parsing diagram arguments, reusing validate.Run and its exposed Snapshot, building a pure view model (including D1-D14), rendering embedded templates, and atomically delivering HTML bytes."
+  responsibility = "Run the diagram subcommand by parsing diagram arguments, running validate.Run once per operating context, building a pure JSON payload of records, per-context snapshots, and navigation presets, rendering it as one self-contained interactive workbench page, and atomically delivering HTML bytes."
   decision       = "selected"
   bounded_by     = [constraint.go_native_hcl, constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation, constraint.not_sysml]
   holds_if       = [assumption.fixed_stage_contracts, assumption.read_only_downstream]
-  cites          = [source.diagram_plan, source.systems_plan]
+  cites          = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }
 
 pv "pv_version_handler" {
@@ -369,7 +375,7 @@ influence {
   from             = [dp.diagram_pipeline]
   to               = fr.generate_diagram
   effect           = "material"
-  mechanism        = "The diagram pipeline governs argument handling, view construction, template rendering, and atomic output delivery."
+  mechanism        = "The diagram pipeline governs argument handling, per-context assessment, payload construction, workbench rendering, and atomic output delivery."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.diagram_plan
@@ -389,7 +395,7 @@ influence {
   from             = [dp.version_handler]
   to               = fr.generate_diagram
   effect           = "material"
-  mechanism        = "Every generated HTML diagram embeds the tool version in the generator meta tag and page header."
+  mechanism        = "Every generated workbench page embeds the tool version in the generator meta tag and the payload navigation data."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.diagram_plan
@@ -399,7 +405,7 @@ influence {
   from             = [dp.validation_pipeline]
   to               = fr.generate_diagram
   effect           = "material"
-  mechanism        = "Diagram generation directly consumes validate.Run output and its selected Snapshot, so validation findings and scopes determine diagram content and blocked-assessment exit behavior."
+  mechanism        = "Diagram generation directly consumes the validate.Run output of every operating context and its selected Snapshot, so validation findings and scopes determine workbench content and the requested context's blocked-assessment exit behavior."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.diagram_plan
