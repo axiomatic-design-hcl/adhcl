@@ -20,8 +20,8 @@ const masterScope model.ID = "master"
 func MasterMatrix(snapshot *selection.Snapshot) (Matrix, []result.Finding) {
 	set := model.SiblingSet{
 		Scope: masterScope,
-		FRs:   leafFRs(snapshot),
-		DPs:   leafDPs(snapshot),
+		FRs:   LeafFRs(snapshot),
+		DPs:   LeafDPs(snapshot),
 	}
 	matrix := newMatrix(snapshot, set)
 	defaults := siblingDefaults(snapshot.Graph)
@@ -89,8 +89,8 @@ func defaultConflicts(graph *model.Graph, defaults map[model.ID]scopeDefault, go
 // allocated from a parent criterion. Version 1 has no review input, so every
 // obligation stays unresolved.
 func Refinement(snapshot *selection.Snapshot) []result.Finding {
-	frLeaves := idSet(leafFRs(snapshot))
-	dpLeaves := idSet(leafDPs(snapshot))
+	frLeaves := idSet(LeafFRs(snapshot))
+	dpLeaves := idSet(LeafDPs(snapshot))
 
 	var findings []result.Finding
 	for _, influence := range snapshot.Influences {
@@ -103,29 +103,6 @@ func Refinement(snapshot *selection.Snapshot) []result.Finding {
 		findings = append(findings, parentEffectFinding(influence))
 	}
 	return append(findings, allocationFindings(snapshot)...)
-}
-
-// leafFRs returns the active leaf FRs in authored order.
-func leafFRs(snapshot *selection.Snapshot) []model.ID {
-	var leaves []model.ID
-	for _, fr := range snapshot.Graph.Core.FRs {
-		if isLeafFR(snapshot, fr.ID) {
-			leaves = append(leaves, fr.ID)
-		}
-	}
-	return leaves
-}
-
-// leafDPs returns the active leaf DPs in authored order. Each DP appears once,
-// even when it controls several FRs.
-func leafDPs(snapshot *selection.Snapshot) []model.ID {
-	var leaves []model.ID
-	for _, dp := range snapshot.Graph.Core.DPs {
-		if isLeafDP(snapshot, dp.ID) {
-			leaves = append(leaves, dp.ID)
-		}
-	}
-	return leaves
 }
 
 // isLeafFR reports whether an active FR has no active child FR under any of
