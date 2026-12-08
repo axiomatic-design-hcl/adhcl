@@ -41,6 +41,7 @@ document.addEventListener("securitypolicyviolation",(e)=>p.violations.push(e.vio
 const probeScript = `<script>(()=>{
 const p=window.__probe;
 const out={errors:p.errors,violations:p.violations,views:[],inspect:{found:false,opened:false,closed:false},
+ source:{found:false,opened:false,text:false,highlight:false,closedFirst:false,focusBack:false,inspectorClosed:false,topOpened:false,files:0,wantFiles:0},
  contexts:[],disabledContexts:0,palette:{opened:false,results:0,closed:false},resources:[]};
 const hashes=%s;
 const root=()=>document.getElementById("view-root");
@@ -50,7 +51,7 @@ const press=(key,extra)=>document.dispatchEvent(new KeyboardEvent("keydown",Obje
 const open=(hash)=>{history.replaceState(null,"",hash);window.dispatchEvent(new HashChangeEvent("hashchange"));};
 const clipped=(el)=>{for(let a=el.parentElement;a&&a!==document.body;a=a.parentElement){if(getComputedStyle(a).overflowX!=="visible")return true;}return false;};
 const widest=()=>{let best="",right=window.innerWidth;for(const el of document.querySelectorAll("body *")){const r=el.getBoundingClientRect();
- if(r.right>right&&!el.closest("#drawer,.modal-backdrop")&&!clipped(el)){right=r.right;best=el.tagName.toLowerCase()+(el.id?"#"+el.id:"")+"."+String(el.getAttribute("class")||"").split(" ").join(".")+" ends at "+Math.round(r.right);}}
+ if(r.right>right&&!el.closest("#drawer,#src-panel,.modal-backdrop")&&!clipped(el)){right=r.right;best=el.tagName.toLowerCase()+(el.id?"#"+el.id:"")+"."+String(el.getAttribute("class")||"").split(" ").join(".")+" ends at "+Math.round(r.right);}}
  return best;};
 const visit=(hash)=>{open(hash);const r=root();const width=document.documentElement.scrollWidth;
  out.views.push({context:activeContext(),hash,filled:r.children.length>0&&r.textContent.trim().length>0,width,limit:window.innerWidth,widest:width>window.innerWidth?widest():""});};
@@ -63,6 +64,30 @@ try{
   press("Escape");
   out.inspect.closed=!drawer.classList.contains("open")&&drawer.getAttribute("aria-hidden")==="true";
   break;}
+ const model=JSON.parse(document.getElementById("model-data").textContent);
+ const drawer=document.getElementById("drawer"),panel=document.getElementById("src-panel");
+ const lines=()=>[...panel.querySelectorAll(".src-line")];
+ outer:for(const h of hashes){open(h);
+  for(const target of root().querySelectorAll("[data-inspect]")){click(target);
+   const link=drawer.querySelector("[data-src-file]");
+   if(!link){press("Escape");continue;}
+   out.source.found=true;link.focus();click(link);
+   out.source.opened=panel.classList.contains("open")&&!panel.inert;
+   const want=model.source_texts.find((s)=>s.file===link.dataset.srcFile);
+   out.source.text=!!want&&lines().map((l)=>l.textContent).join("\n")===want.text.replace(/\n$/,"");
+   const hl=lines().map((l,i)=>l.classList.contains("hl")?i+1:0).filter(Boolean);
+   out.source.highlight=hl.length>0&&hl[0]===Number(link.dataset.srcLine)&&hl[hl.length-1]===Number(link.dataset.srcEnd)&&hl.length===hl[hl.length-1]-hl[0]+1;
+   press("Escape");
+   out.source.closedFirst=!panel.classList.contains("open")&&drawer.classList.contains("open");
+   out.source.focusBack=document.activeElement===link;
+   press("Escape");
+   out.source.inspectorClosed=!drawer.classList.contains("open");
+   break outer;}}
+ click(document.getElementById("open-source-top"));
+ out.source.topOpened=panel.classList.contains("open");
+ out.source.files=document.querySelectorAll("#src-file option").length;
+ out.source.wantFiles=model.source_texts.length;
+ press("Escape");
  out.disabledContexts=document.querySelectorAll("#ctx-seg [data-set-ctx]:disabled").length;
  const keys=[...new Set([...document.querySelectorAll("[data-set-ctx]")].filter((b)=>!b.disabled).map((b)=>b.dataset.setCtx))];
  for(const k of keys){const b=document.querySelector('[data-set-ctx="'+k+'"]:not(:disabled)');click(b);
@@ -71,7 +96,6 @@ try{
  press("k",{ctrlKey:true});
  const modal=document.getElementById("cmd-modal");
  out.palette.opened=!modal.hidden;
- const model=JSON.parse(document.getElementById("model-data").textContent);
  const input=document.getElementById("cmd-input");
  input.value=model.frs.length?model.frs[0].id:"a";
  input.dispatchEvent(new Event("input",{bubbles:true}));
@@ -103,6 +127,7 @@ type probeResult struct {
 	Violations []string
 	Views      []probeView
 	Inspect    struct{ Found, Opened, Closed bool }
+	Source     sourceProbe
 	Contexts   []struct {
 		Key    string
 		Active bool
@@ -114,6 +139,12 @@ type probeResult struct {
 		Closed  bool
 	}
 	Resources []string
+}
+
+// sourceProbe is what the probe saw of the source panel.
+type sourceProbe struct {
+	Found, Opened, Text, Highlight, ClosedFirst, FocusBack, InspectorClosed, TopOpened bool
+	Files, WantFiles                                                                   int
 }
 
 func chromiumPath() string {
@@ -200,6 +231,12 @@ func assertProbe(t *testing.T, c browserCase, result probeResult) {
 	assertViews(t, c, result.Views)
 	if !result.Inspect.Found || !result.Inspect.Opened || !result.Inspect.Closed {
 		t.Errorf("inspector: %+v, want found, opened by click, and closed by Escape", result.Inspect)
+	}
+	if s := result.Source; !s.Found || !s.Opened || !s.Text || !s.Highlight || !s.ClosedFirst || !s.FocusBack || !s.InspectorClosed {
+		t.Errorf("source panel from the inspector: %+v, want found, opened with the file text and exactly the record's lines highlighted, closed by the first Escape with focus back on its control, and the inspector closed by the second", s)
+	}
+	if s := result.Source; !s.TopOpened || s.WantFiles == 0 || s.Files != s.WantFiles {
+		t.Errorf("source panel from the top bar: %+v, want opened with one file choice per source text", s)
 	}
 	assertContexts(t, c, result)
 	if palette := result.Palette; !palette.Opened || palette.Results == 0 || !palette.Closed {

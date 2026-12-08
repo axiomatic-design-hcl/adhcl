@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format foll
 
 - `adhcl diagram` writes a new page: one self-contained interactive workbench. The page needs JavaScript and shows a notice without it. It has seven views: Overview, Domain Board, Requirements Tree, Design Matrix, SE Diagrams, Decisions, and Risks & Findings. Press `1` to `7` to switch between them.
 - The page has an inspector for each record with a back control, a search over all records (`Ctrl+K`, `⌘K`, or `/`), and a guide (`?`).
+- The inspector links each record to its raw `.ad.hcl` source. A source panel slides in from the right with the record's lines highlighted. The **Source** button in the top bar opens any core file of the input.
 - The Design Matrix view shows the FR-DP matrix of a sibling scope or of the master scope, the coupling-to-FR view, and the DP-to-module view. You can select a DP to see which FRs it affects.
 - The SE Diagrams view has six diagrams on one canvas that you can pan and zoom: Module Junction, Measures Tree, Module Structure, Traceability Matrix, Functional Decomposition, and Requirement Diagram. Each diagram says what it is, how to use it, and who reads it.
 - The page embeds one assessed snapshot for the unconditional design and one for each declared context, and a context switcher selects between them. `--context` selects the snapshot that is active when the page opens. Without `--context`, the page opens on the unconditional snapshot.

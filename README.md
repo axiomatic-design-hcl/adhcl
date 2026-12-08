@@ -69,6 +69,8 @@ Each diagram says what it is, how to use it, and who reads it. The names describ
 
 Every record has an inspector. Select a record to open its details, and use the back control to return to the previous record. Press `Ctrl+K` (`⌘K` on macOS) or `/` to search records, and press `?` to open the guide. Press `Esc` to close the inspector, the search, or the guide.
 
+To read the raw `.ad.hcl` text of a record, select its location (for example `design.ad.hcl:68`) in the inspector. A source panel slides in from the right with the record's lines highlighted. The **Source** button in the top bar opens the same panel, and its file list shows every core file of the input. The panel shows the text that `adhcl` read and assessed, so it stays correct when you move or share the page. Press `Esc` to close the panel.
+
 The page embeds one assessed snapshot for the unconditional design and one for each declared `context`. Use the operating-context switcher to change the snapshot. `--context REF` selects the snapshot that is active when the page opens. Without `--context`, the page opens on the unconditional snapshot, as `validate` does. The page shows a context that fails assessment as unavailable. If the context that you select with `--context` fails assessment, the command reports it as a blocked assessment.
 
 The workbench has these exports:

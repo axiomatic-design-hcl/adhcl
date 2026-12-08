@@ -2304,6 +2304,13 @@
     state.drawerStack = [];
   }
 
+  // A record's location tag. With a file and a line it is a control that opens the source panel on the block's lines.
+  function locControl(rec) {
+    if (!rec.loc) return "";
+    if (!rec.file || !rec.line) return `<span class="loc-tag">${esc(rec.loc)}</span>`;
+    return `<button type="button" class="loc-tag" data-src-file="${esc(rec.file)}" data-src-line="${rec.line}" data-src-end="${rec.end_line || rec.line}" title="Show the source of this block">${esc(rec.loc)}</button>`;
+  }
+
   // The grid code of one FR and DP cell: the master matrix first, then each sibling matrix.
   function cellCode(frId, dpId) {
     const s = snap();
@@ -2329,7 +2336,7 @@
       <div class="d-box">
         <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:5px;flex-wrap:wrap">
           <strong>${r.effect === "material" ? "Causal Mechanism" : "Zero Justification"}</strong>
-          <span class="loc-tag">${esc(r.loc)}</span>
+          ${locControl(r)}
         </div>
         <p>${fmtText(r.mechanism || r.because || "")}</p>
         <div class="d-pills" style="margin-top:8px">
@@ -2361,7 +2368,7 @@
           <span class="pill mono">${esc(it._kind)}</span>
           ${it.alias ? `<span class="pill accent mono">${esc(it.alias)}</span>` : ""}
           ${it.decision ? `<span class="pill ${it.decision === "selected" ? "ok" : (it.decision === "proposed" ? "accent" : "unk")}">${esc(it.decision)}</span>` : ""}
-          ${it.loc ? `<span class="loc-tag">${esc(it.loc)}</span>` : ""}
+          ${locControl(it)}
         </div>
         <h2 style="font-size:18px">${esc(entityTitle(it.id))}</h2>
         <div class="mono" style="font-size:11.5px;color:var(--ink-muted);margin-top:2px">${esc(it.id)}</div>
@@ -2913,6 +2920,85 @@
 
   window.addEventListener("hashchange", () => { applyHash(); render(false); });
   window.addEventListener("popstate", () => { applyHash(); render(false); });
+
+  // -------------------------------------------------------------------------
+  // 9. Right Slide-Out Source Panel (raw .ad.hcl text from payload source_texts)
+  // -------------------------------------------------------------------------
+  const SOURCE_TEXTS = new Map((Array.isArray(DATA.source_texts) ? DATA.source_texts : []).map((s) => [s.file, s.text]));
+  const srcPanel = { open: false, file: "", start: 0, end: 0, opener: null };
+
+  // Draw the shown file as numbered lines. The text goes in through text nodes only, never as markup.
+  function renderSource() {
+    const code = document.getElementById("src-code");
+    const text = SOURCE_TEXTS.get(srcPanel.file);
+    document.getElementById("src-file").value = srcPanel.file;
+    document.getElementById("src-range").textContent = !srcPanel.start ? "" : (srcPanel.end > srcPanel.start ? `Lines ${srcPanel.start}–${srcPanel.end}` : `Line ${srcPanel.start}`);
+    if (text === undefined) {
+      const note = document.createElement("div");
+      note.className = "src-empty";
+      note.textContent = `This page holds no source text for ${srcPanel.file || "this record"}.`;
+      code.replaceChildren(note);
+      return;
+    }
+    const lines = text.split("\n");
+    if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+    const frag = document.createDocumentFragment();
+    lines.forEach((line, i) => {
+      const el = document.createElement("span");
+      el.className = i + 1 >= srcPanel.start && i + 1 <= srcPanel.end ? "src-line hl" : "src-line";
+      el.textContent = line.endsWith("\r") ? line.slice(0, -1) : line;
+      frag.append(el);
+    });
+    code.replaceChildren(frag);
+    const first = code.querySelector(".src-line.hl");
+    document.getElementById("src-body").scrollTop = first ? Math.max(0, first.offsetTop - 48) : 0;
+  }
+
+  function openSource(file, start, end, opener) {
+    srcPanel.file = file;
+    srcPanel.start = start > 0 ? start : 0;
+    srcPanel.end = Math.max(end > 0 ? end : 0, srcPanel.start);
+    srcPanel.opener = opener;
+    srcPanel.open = true;
+    const panel = document.getElementById("src-panel");
+    panel.inert = false;
+    panel.classList.add("open");
+    panel.setAttribute("aria-hidden", "false");
+    renderSource();
+    document.getElementById("src-close").focus({ preventScroll: true });
+  }
+
+  function closeSource() {
+    srcPanel.open = false;
+    const panel = document.getElementById("src-panel");
+    panel.classList.remove("open");
+    panel.setAttribute("aria-hidden", "true");
+    panel.inert = true;
+    const back = srcPanel.opener;
+    srcPanel.opener = null;
+    if (back && back.isConnected) back.focus({ preventScroll: true });
+  }
+
+  document.getElementById("src-file").replaceChildren(...[...SOURCE_TEXTS.keys()].map((file) => {
+    const option = document.createElement("option");
+    option.value = file;
+    option.textContent = file;
+    return option;
+  }));
+  if (SOURCE_TEXTS.size === 0) document.getElementById("open-source-top").style.display = "none";
+  document.getElementById("src-file").addEventListener("change", (e) => { srcPanel.file = e.target.value; srcPanel.start = srcPanel.end = 0; renderSource(); });
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest("[data-src-file]");
+    if (link) { openSource(link.dataset.srcFile, Number(link.dataset.srcLine), Number(link.dataset.srcEnd), link); return; }
+    const top = e.target.closest("#open-source-top");
+    if (top) { openSource(srcPanel.file || SOURCE_TEXTS.keys().next().value, srcPanel.start, srcPanel.end, top); return; }
+    if (e.target.closest("#src-close")) closeSource();
+  });
+  // Capturing, so that Escape closes the panel before the shell sees it.
+  document.addEventListener("keydown", (e) => {
+    if (srcPanel.open && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeSource(); }
+  }, true);
+
   paintShell();
   applyHash();
   render(false);

@@ -54,6 +54,7 @@
       <div class="topbar-right">
         <button type="button" class="btn sm mobile-search-btn" id="open-cmd-mobile">Search</button>
         <button type="button" class="pill accent" id="top-ctx-pill"></button>
+        <button type="button" class="btn sm ghost" id="open-source-top" aria-controls="src-panel">Source</button>
         <button type="button" class="btn sm ghost" id="open-guide-top">Legend &amp; Guide</button>
       </div>
     </header>
@@ -71,6 +72,17 @@
     <button type="button" class="btn sm ghost" id="drawer-close" style="margin-left:auto" aria-label="Close inspector">Esc ×</button>
   </div>
   <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<!-- Right Slide-Out Source Panel -->
+<aside class="src-panel" id="src-panel" aria-hidden="true" aria-label="Source" inert>
+  <div class="drawer-head">
+    <strong style="font-size:14px">Source</strong>
+    <select class="src-file" id="src-file" aria-label="Source file"></select>
+    <span class="src-range" id="src-range"></span>
+    <button type="button" class="btn sm ghost" id="src-close" style="margin-left:auto" aria-label="Close source">Esc ×</button>
+  </div>
+  <div class="src-body" id="src-body"><pre class="src-code" id="src-code"></pre></div>
 </aside>
 
 <!-- Command Palette Search Modal -->
