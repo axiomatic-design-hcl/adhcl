@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format foll
 
 ## Unreleased
 
+### Changed
+
+- `adhcl` is built with `github.com/hashicorp/hcl/v2` v2.25.0 and `github.com/zclconf/go-cty` v1.20.0.
+
 ### Fixed
 
 - `adhcl version` no longer prints `adhcl dev` for a binary installed with `go install github.com/axiomatic-design-hcl/adhcl/cmd/adhcl@vX.Y.Z`. Without a linker-injected version, it prints the module version that Go records in the binary. `make build` still prints `adhcl dev`.
