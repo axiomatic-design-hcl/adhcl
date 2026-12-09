@@ -57,7 +57,7 @@ The interface below is proposed for implementation. It is not a description of a
 | `adhcl --help` or `adhcl -h` | Describe the two commands and exit successfully. |
 | `adhcl validate --help` or `adhcl version --help` | Describe that command and exit successfully without model access. |
 
-`VERSION` is `v0.1.0` in the release build. An untagged build reports `dev`. Preserve the existing linker injection point `main.buildVersion`. Do not derive the version from the working directory or a network service.
+`VERSION` is `v0.1.0` in the release build. Preserve the existing linker injection point `main.buildVersion`. Without an injected value, report the main module version that the Go toolchain embeds in the binary at build time (for example by `go install` at a tagged version). A build without version information reports `dev`. Do not derive the version at run time from the working directory or a network service.
 
 The default profile is `source`. `--candidate` accepts a complete `decision.NAME.candidate.NAME` identifier. `--context` accepts `context.NAME`. These argument strings select typed model references. They do not change the rule that authored reference fields require HCL traversals.
 
@@ -83,7 +83,7 @@ FR0 is the parent outcome: provide a traceable command result. DP0 selects expli
 
 | FR | Parent | Need | Proposed acceptance criterion | Paired DP and responsibility |
 |---|---|---|---|---|
-| FR1 | DP0 | N1 | `version` reports the injected release or `dev`, without accessing models. | DP1: A version value and dedicated version handler. |
+| FR1 | DP0 | N1 | `version` reports the injected release, else the embedded module version, else `dev`, without accessing models. | DP1: A version value and dedicated version handler. |
 | FR2 | DP0 | N2,N3,N4 | `validate` reports every applicable finding, qualification, and operation status under the selected profile. | DP2: A staged validation operation with a read-only result contract. |
 
 The matrix models material effects on acceptance criteria. Rows are FRs and columns are DPs. `X` denotes material influence, `0` denotes justified absence, and `?` denotes unknown influence.

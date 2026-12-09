@@ -76,11 +76,11 @@ module "version_cmd" {
   alias             = "M1"
   within            = module.adhcl_cli
   realizes          = [dp.version_handler]
-  inputs            = ["Linker-injected main.buildVersion string (defaulting to dev) and stdout io.Writer."]
+  inputs            = ["Linker-injected main.buildVersion string, else the main module version from Go build information (defaulting to dev), and stdout io.Writer."]
   outputs           = ["Single line 'adhcl <VERSION>\\n' on stdout and exit code 0 or 1."]
   owns_state        = [state.build_version]
   dependencies      = []
-  invariants        = ["Version handling never reads or discovers model files.", "Empty buildVersion falls back to dev."]
+  invariants        = ["Version handling never reads or discovers model files.", "An injected buildVersion takes precedence over Go build information.", "A missing or (devel) module version falls back to dev."]
   failure_behavior  = "Write 'adhcl: cannot deliver version: <err>' to stderr and return exit code 1 when writing to stdout fails."
   acceptance_checks = [fr.report_version.criterion.exact_version_line, scenario.v1_version_isolation]
   cites             = source.axiomatic_design_doc

@@ -12,7 +12,7 @@ build: $(BINARY) ## Build the validator into bin/.
 
 $(BINARY): $(shell find cmd internal -type f) go.mod go.sum
 	@mkdir -p $(@D)
-	$(GO) build -o $@ ./cmd/adhcl
+	$(GO) build -buildvcs=false -o $@ ./cmd/adhcl
 
 test: ## Run unit and fixture tests.
 	$(GO) test ./...

@@ -253,13 +253,13 @@ fr "report_version" {
   alias      = "FR1"
   parent     = dp.command_router
   need       = [need.tool_identity]
-  statement  = "Report the linker-injected release version or dev on stdout without accessing model files."
+  statement  = "Report the release version (linker-injected, else the Go module version recorded at build time) or dev on stdout without accessing model files."
   bounded_by = [constraint.offline_read_only, constraint.pinned_core_v1]
   cites      = source.axiomatic_design_doc
 
   criterion "exact_version_line" {
-    statement      = "adhcl version writes 'adhcl <VERSION>\\n' using main.buildVersion (defaulting to dev) with zero model file access and exit code 0 (or 1 on write failure)."
-    metric         = "version command prints exact buildVersion line without filesystem reads and exits 0 on write success or 1 on write failure"
+    statement      = "adhcl version writes 'adhcl <VERSION>\\n' using main.buildVersion when injected, else the main module version from Go build information when it is not (devel), else dev, with zero model file access and exit code 0 (or 1 on write failure)."
+    metric         = "version command prints exact resolved version line without filesystem reads and exits 0 on write success or 1 on write failure"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
@@ -310,14 +310,14 @@ fr "generate_diagram" {
 }
 
 state "build_version" {
-  description = "Immutable tool release identifier injected via -ldflags main.buildVersion, defaulting to dev."
+  description = "Immutable tool release identifier: the -ldflags main.buildVersion value when injected, else the main module version embedded in Go build information (for example by go install module@version), defaulting to dev."
   cites       = source.axiomatic_design_doc
 }
 
 dp "version_handler" {
   alias          = "DP1"
   controls       = [fr.report_version]
-  responsibility = "Hold the linker-injected buildVersion string and serve the dedicated version command handler without loading models."
+  responsibility = "Resolve the tool version from the linker-injected buildVersion or the embedded Go build information and serve the dedicated version command handler without loading models."
   decision       = "selected"
   owns_state     = [state.build_version]
   bounded_by     = [constraint.offline_read_only]
@@ -348,8 +348,8 @@ pv "pv_version_handler" {
   alias    = "PV1"
   realizes = [dp.version_handler]
   kind     = "go_handler"
-  address  = "cmd/adhcl/main.go:buildVersion; internal/cli/cli.go:Run"
-  note     = "Injected via -ldflags '-X main.buildVersion=<tag>' and formatted as 'adhcl <version>\\n'."
+  address  = "cmd/adhcl/main.go:buildVersion; cmd/adhcl/main.go:resolveVersion; internal/cli/cli.go:Run"
+  note     = "Injected via -ldflags '-X main.buildVersion=<tag>', else read from debug.ReadBuildInfo Main.Version, and formatted as 'adhcl <version>\\n'."
   cites    = source.axiomatic_design_doc
 }
 
@@ -359,7 +359,7 @@ influence {
   from             = [dp.version_handler]
   to               = fr.report_version
   effect           = "material"
-  mechanism        = "The injected buildVersion value and version handler directly determine the emitted version line."
+  mechanism        = "The resolved build version (injected buildVersion or embedded module version) and version handler directly determine the emitted version line."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.axiomatic_design_doc

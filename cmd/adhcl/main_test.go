@@ -5,8 +5,42 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"testing"
 )
+
+func TestResolveVersion(t *testing.T) {
+	moduleBuild := func(version string) *debug.BuildInfo {
+		return &debug.BuildInfo{Main: debug.Module{Path: "github.com/axiomatic-design-hcl/adhcl", Version: version}}
+	}
+	tests := []struct {
+		name     string
+		injected string
+		info     *debug.BuildInfo
+		want     string
+	}{
+		{name: "injected version wins over module version", injected: "v0.1.0", info: moduleBuild("v0.3.0"), want: "v0.1.0"},
+		{name: "go install module version", info: moduleBuild("v0.3.0"), want: "v0.3.0"},
+		{name: "vcs stamped local build", info: moduleBuild("v0.3.1-0.20261208211450-29c037cf97b1+dirty"), want: "v0.3.1-0.20261208211450-29c037cf97b1+dirty"},
+		{name: "devel module version", info: moduleBuild("(devel)"), want: "dev"},
+		{name: "empty module version", info: moduleBuild(""), want: "dev"},
+		{name: "no build information", want: "dev"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Given
+			injected, info := test.injected, test.info
+
+			// When
+			got := resolveVersion(injected, info)
+
+			// Then
+			if got != test.want {
+				t.Fatalf("resolveVersion(%q, %v) = %q, want %q", injected, info, got, test.want)
+			}
+		})
+	}
+}
 
 func TestVersionUsesDevelopmentVersionByDefault(t *testing.T) {
 	// Given
@@ -54,7 +88,9 @@ func buildExecutable(t *testing.T, ldflags string) string {
 	repositoryRoot := filepath.Dir(filepath.Dir(filepath.Dir(absoluteSourceFile)))
 	binary := filepath.Join(t.TempDir(), "adhcl")
 
-	arguments := []string{"build", "-o", binary}
+	// -buildvcs=false keeps the embedded module version at (devel), so the
+	// result does not depend on the state of the working tree.
+	arguments := []string{"build", "-buildvcs=false", "-o", binary}
 	if ldflags != "" {
 		arguments = append(arguments, "-ldflags", ldflags)
 	}

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+- `adhcl version` no longer prints `adhcl dev` for a binary installed with `go install github.com/axiomatic-design-hcl/adhcl/cmd/adhcl@vX.Y.Z`. Without a linker-injected version, it prints the module version that Go records in the binary. `make build` still prints `adhcl dev`.
+
 ## v0.3.0
 
 ### Changed

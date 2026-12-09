@@ -14,11 +14,13 @@ scenario "v1_version_isolation" {
   expect_affected   = [fr.report_version, fr.deliver_validation_report, fr.bridge_validated_snapshot, fr.build_navigation_presets, fr.embed_workbench_payload]
   expect_unaffected = [fr.select_and_parse_source, fr.decode_and_resolve_graph, fr.select_snapshot, fr.assess_core, fr.assess_attachments, fr.deliver_diagram_bytes]
   under             = workload.semantic_changes
-  description       = "V1: Change the linker-injected buildVersion while running in an unreadable directory; version succeeds without model access and reports embed the new identity."
+  description       = "V1: Change the linker-injected buildVersion or the installed module version while running in an unreadable directory; version succeeds without model access and reports embed the new identity."
   steps = [
     "Build adhcl with -ldflags '-X main.buildVersion=v0.2.1'.",
     "Run 'adhcl version' in an empty or unreadable working directory and expect 'adhcl v0.2.1' with exit code 0.",
     "Run 'adhcl validate' and 'adhcl diagram' on a valid model and expect the report header and generator meta tag to carry v0.2.1 while core assessment findings remain unchanged.",
+    "Install adhcl with 'go install github.com/axiomatic-design-hcl/adhcl/cmd/adhcl@v0.3.0' and expect 'adhcl version' to print 'adhcl v0.3.0'.",
+    "Build adhcl with -buildvcs=false and no injected buildVersion and expect 'adhcl dev'.",
   ]
   cites = source.axiomatic_design_doc
 }

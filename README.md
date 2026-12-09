@@ -38,7 +38,7 @@ adhcl --help
 adhcl -h
 ```
 
-`adhcl version` prints the tool version. A development build prints `adhcl dev`. A release build prints the version that the linker injects. For example, a build with `-ldflags '-X main.buildVersion=v0.1.0'` prints `adhcl v0.1.0`.
+`adhcl version` prints the tool version. A release build prints the version that the linker injects. For example, a build with `-ldflags '-X main.buildVersion=v0.1.0'` prints `adhcl v0.1.0`. Without an injected version, `adhcl` prints the module version that Go records in the binary: `go install github.com/axiomatic-design-hcl/adhcl/cmd/adhcl@v0.3.0` prints `adhcl v0.3.0`, and `go build` in a Git checkout prints the version that Go derives from the tag and commit, such as `adhcl v0.3.0+dirty`. A build without version information, such as `make build`, which uses `-buildvcs=false`, prints `adhcl dev`.
 
 `adhcl validate` checks one input path and writes a report to stdout.
 
