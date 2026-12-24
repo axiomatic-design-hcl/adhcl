@@ -44,49 +44,42 @@ adhcl -h
 
 `adhcl diagram` uses the same assessment and produces one self-contained HTML page. It writes to stdout by default. Use `-o FILE`, `--output FILE`, or `--output=FILE` to replace a file instead. The output directory must already exist. The command preserves the permissions of an existing file. A new file has permissions `0644`. A blocked assessment writes its report to stderr and leaves an existing output file unchanged.
 
-The page is an interactive workbench. It needs JavaScript. Without JavaScript, the page shows only a notice that says so. The page makes no network request, and all of its styles, scripts, and data are inline.
+The page is an interactive workbench. It needs JavaScript. Without JavaScript, the page shows only a notice that says so. The page makes no network request, and all of its styles, scripts, and data are inline. The guide has links to further reading. They open a website only when you select them.
 
-The workbench has seven views. Press `1` to `7` to open them in this order:
+The page has four sections. Press `1` to `4` to open them in this order:
 
-1. Overview
-2. Domain Board
-3. Requirements Tree
-4. Design Matrix
-5. SE Diagrams
-6. Decisions
-7. Risks & Findings
+1. **Overview** says what the system is for, how it answers each need, and where the design stands.
+2. **Product** is for people who decide what to build: Need map, What each need gets, and Decisions.
+3. **Engineering** is for people who build it: Build order, Modules, Requirement to code, What if, Scenarios, Requirement diagram, and Measures.
+4. **Axiomatic Design** is for people who know the method: Zigzag, Needs to FRs, FRs to DPs, DPs to PVs, Junctions, Premises, and Findings.
 
-SE Diagrams draws six systems engineering diagrams from the model, one at a time on a canvas that you can pan and zoom:
+The page leaves out a tab when the design has no records for it.
 
-- Module Junction
-- Measures Tree
-- Module Structure
-- Traceability Matrix
-- Functional Decomposition
-- Requirement Diagram
+Six of the tabs are systems engineering diagrams: Zigzag (functional decomposition), Requirement diagram, Measures, Junctions, Modules (module structure), and Requirement to code (traceability matrix). Open **About this diagram** to read what each one shows, how to read it, and who uses it. You can pan and zoom Requirement diagram, Measures, and Junctions. The page is not a SysML model file.
 
-Each diagram says what it is, how to use it, and who reads it. The names describe the form of each diagram. The page is not a SysML model file.
+Select anything on the page to read its reasons in the panel beside it. Select a matrix cell to read why a design parameter affects a requirement, or why it does not. For an influence between two parts of the same level, **Try without this influence** shows the class that the level would have. What if lists the outcomes, needs, and scenarios that a change reaches.
 
-Every record has an inspector. Select a record to open its details, and use the back control to return to the previous record. Press `Ctrl+K` (`⌘K` on macOS) or `/` to search records, and press `?` to open the guide. Press `Esc` to close the inspector, the search, or the guide.
+Press `Ctrl+K` (`⌘K` on macOS) or `/` to search records, and press `?` to open the guide, which explains the method with examples from your design. The address of the page names the tab, the selection, and the context, so you can share a link to what you see. The Back button of the browser returns to it.
 
-To read the raw `.ad.hcl` text of a record, select its location (for example `design.ad.hcl:68`) in the inspector. A source panel slides in from the right with the record's lines highlighted. The **Source** button in the top bar opens the same panel, and its file list shows every core file of the input. The panel shows the text that `adhcl` read and assessed, so it stays correct when you move or share the page. Press `Esc` to close the panel.
+Use the **Spec** button to read the `.ad.hcl` files beside the page. The lines of your selection are highlighted, and you can select a name in the text to follow it. The panel shows the text that `adhcl` read and assessed, so it stays correct when you move or share the page. Press `Esc` to close the files, and again to clear the selection.
 
-The page has a light and a dark color theme. It opens in the theme that you chose last, or else in the color scheme of your system. Use the **Dark mode** button in the top bar to switch. The browser keeps your choice for later pages. The PNG export uses the active theme, and printing always uses the light theme.
+The page has a light and a dark color theme. It opens in the theme that you chose last, or else in the color scheme of your system. Use the **Dark** button to switch. The browser keeps your choice for later pages. The PNG export uses the active theme, and printing always uses the light theme.
 
-The page embeds one assessed snapshot for the unconditional design and one for each declared `context`. Use the operating-context switcher to change the snapshot. `--context REF` selects the snapshot that is active when the page opens. Without `--context`, the page opens on the unconditional snapshot, as `validate` does. The page shows a context that fails assessment as unavailable. If the context that you select with `--context` fails assessment, the command reports it as a blocked assessment.
+The page embeds one assessed snapshot for the unconditional design and one for each declared `context`. When a design declares contexts, use the list at the top of the page to change the snapshot. A scenario that applies in one context counts as a check in that context only, and the page names the other contexts that have more checks. `--context REF` selects the snapshot that is active when the page opens. Without `--context`, the page opens on the unconditional snapshot, as `validate` does. The page shows a context that fails assessment as unavailable. If the context that you select with `--context` fails assessment, the command reports it as a blocked assessment.
 
-The workbench has these exports:
+The page has these exports:
 
-- Assessed JSON, the full page data with every snapshot.
-- Requirements traceability matrix as CSV.
-- The visible SE diagram as PNG.
+- Assessed JSON, the full page data with every snapshot, at the end of Overview.
+- The traceability matrix as CSV, on Requirement to code.
+- The visible drawing as PNG, on Requirement diagram, Measures, and Junctions.
 
 To print the page, use your browser's print command. The page has a print stylesheet.
 
 These diagrams and views from earlier releases are gone:
 
-- The nine reader tabs (start, business, product, architecture, engineering, trace and impact, risks and evidence, systems engineering, and guide) and the SVG trace map. The seven views replace them.
-- The domain mapping matrix is now in the Design Matrix view. The trade study table is now in the Decisions view. The change propagation matrix is now the impact selection in the Design Matrix view and in the inspector.
+- The nine reader tabs (start, business, product, architecture, engineering, trace and impact, risks and evidence, systems engineering, and guide) and the SVG trace map. The four sections replace them.
+- Domain Board and Requirements Tree. Zigzag, Needs to FRs, FRs to DPs, and DPs to PVs replace them.
+- The domain mapping matrix is now DPs to PVs. The trade study table is now in Decisions. The change propagation matrix is now What if.
 - The design structure matrix, the multi-domain matrix, the verification cross-reference matrix, the allocation matrix, and the module dependency N² chart have no replacement.
 
 Use these options with `validate` and `diagram`:
@@ -158,7 +151,7 @@ Owners check attachments. adhcl has three built-in owners. The manifest declares
 
 The binding and behavior results stay unknown. adhcl does not receive observations or behavior models. Each attachment for these owners reports the outcome `unknown` with a stated cause and gets an `unavailable_external_input` warning.
 
-A valid `html_view` attachment reports `valid`. The `diagram` command does not apply the attachment's layout. The workbench has one fixed set of views.
+A valid `html_view` attachment reports `valid`. The `diagram` command does not apply the attachment's layout. The page has one fixed set of views.
 
 ## Output
 

@@ -4,8 +4,20 @@ All notable changes to this project are documented in this file. The format foll
 
 ## Unreleased
 
+### Added
+
+- The diagram page has a guide that explains Axiomatic Design in plain words, with examples from the shown design and links to further reading.
+- New views: What each need gets, Build order, What if, Zigzag, Needs to FRs, DPs to PVs, and Premises.
+- A matrix cell can be tried without its influence. The page shows the class that `adhcl` derives for that level.
+- The page names the operating contexts that check criteria which the active context leaves unchecked.
+- The assessed JSON has the language contract, a fingerprint of the input text, the default cells, the expectations, and, for each matrix, the build stages and one trial for each cross influence of a sibling scope. Each influence states its `source_locator` when the design gives one.
+
 ### Changed
 
+- `adhcl diagram` writes a new page. It groups its views by reader in four sections: Overview, Product, Engineering, and Axiomatic Design. Press `1` to `4` to switch between them. They replace the seven views of v0.3.0. Domain Board and Requirements Tree are replaced by Zigzag and the matrices between the domains.
+- The page offers a tab only when the design has records for it.
+- The address of the page names the tab, the selection, and the operating context. Links to views of an older page open the overview.
+- The six systems engineering diagrams are separate tabs. The spec panel stays open beside the page and follows the selection.
 - `adhcl` is built with `github.com/hashicorp/hcl/v2` v2.25.0 and `github.com/zclconf/go-cty` v1.20.0.
 
 ### Fixed

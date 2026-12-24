@@ -217,11 +217,11 @@ The design declares this order and classifies the set as decoupled: DP3.1, DP3.2
 The payload builder FR3.3 has three decoupled children: the record projection, the context snapshots, and the navigation presets with the guide text. The renderer FR3.4 has four decoupled children, in this order:
 
 1. The payload embedder builds the HTML document, with the notice for readers without JavaScript.
-2. The workbench shell provides the view rail, URL routing, search, the inspector, the guide, the operating-context switcher, the exports, and the keyboard shortcuts.
-3. The workbench views draw Overview, Domain Board, Requirements Tree, Design Matrix, Decisions, and Risks & Findings.
-4. The systems engineering subsystem draws SE Diagrams.
+2. The workbench shell provides the four sections with their tabs, URL routing, search, the reading panel, the spec panel, the guide, the operating-context switch, and the keyboard shortcuts.
+3. The workbench views draw the overview, the needs, the decisions, the build order, the what-if view, the scenarios, the three matrices between the domains, the premises, and the findings.
+4. The systems engineering subsystem draws the six systems engineering diagrams.
 
-The page lists its seven views in this order: Overview, Domain Board, Requirements Tree, Design Matrix, SE Diagrams, Decisions, Risks & Findings. Each view reads the active snapshot and computes no design fact. A cell with an unknown value shows `?` and never `0`.
+The page groups its views by reader in four sections: Overview, Product, Engineering, and Axiomatic Design. A tab is offered only when the design has records for it. The scripts are separate files under `internal/diagram/assets/js`, one for each module of the design, and the renderer joins them in one fixed order. Each view reads the active snapshot and computes no design fact. A cell with an unknown value shows `?` and never `0`.
 
 ### Systems engineering diagrams
 
