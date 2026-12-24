@@ -6,7 +6,7 @@
 # leaf pair (both material causal dependencies and justified zeros) so that
 # the master matrix contains no implicit unknowns and every shared-state pair
 # has an explicit influence assessment. Leaf pairs that share a sibling set
-# (for example the three payload builders) are declared with that set.
+# (for example the four payload builders) are declared with that set.
 #
 # The workbench reads only the embedded payload, so no validation or
 # diagram-pipeline DP acts directly on a client-side leaf: its effect arrives
@@ -193,20 +193,20 @@ influence {
 # ---------------------------------------------------------------------------
 
 influence {
-  from             = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.diagram_assessment_bridge]
+  from             = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.diagram_assessment_bridge]
   to               = fr.project_model_records
   effect           = "material"
-  mechanism        = "The records projection reads source file paths, resolved graph records, and the selected candidate's active and leaf sets from the bridged validate.Result."
+  mechanism        = "The records projection reads source file paths, resolved graph records, and the selected candidate's active sets from the bridged validate.Result, and the assessment package gives it the leaf sets, the inherited needs of each FR, and the feasibility of each candidate."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.diagram_plan, source.workbench_plan]
 }
 
 influence {
-  from     = [dp.version_handler, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel, dp.color_theme_switcher]
+  from     = [dp.version_handler, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel, dp.color_theme_switcher]
   to       = fr.project_model_records
   effect   = "none"
-  because  = "The records projection copies declared records and hierarchy numbers and does not read the tool version, assessment results, owner outcomes, report formatting, CLI paths, or any client-side code."
+  because  = "The records projection copies declared records and hierarchy numbers and does not read the tool version, owner outcomes, finding severities, report formatting, CLI paths, or any client-side code."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = [source.diagram_plan, source.workbench_plan]
@@ -233,20 +233,20 @@ influence {
 }
 
 influence {
-  from             = [dp.version_handler, dp.diagram_arg_parser]
+  from             = [dp.version_handler, dp.diagram_arg_parser, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.validation_presenter, dp.diagram_assessment_bridge]
   to               = fr.build_navigation_presets
   effect           = "material"
-  mechanism        = "Navigation data records the tool version, the profile and candidate, and the requested context that becomes the initially active snapshot."
+  mechanism        = "Navigation data records the tool version, the profile, and the candidate that the validation result echoes, and the requested context that becomes the initially active snapshot; the branch presets walk the resolved graph along the active FRs and DPs, and each bridged run gives one context entry, with the first composed finding as the reason when it is blocked."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.workbench_plan
 }
 
 influence {
-  from     = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel, dp.color_theme_switcher]
+  from     = [dp.file_and_syntax_admission, dp.core_assessment_engine, dp.local_owner_registry, dp.buffered_diagram_sink, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_panel, dp.color_theme_switcher]
   to       = fr.build_navigation_presets
   effect   = "none"
-  because  = "Navigation presets read only the projected records, the context snapshots, and the request echo; validation stages and client code do not feed them directly."
+  because  = "Navigation presets read the resolved graph, the active sets, the projected leaf IDs, the context snapshots, and the request echo; source bytes, assessment conclusions, and owner outcomes reach them only through those, and byte delivery and client code never do."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
@@ -277,20 +277,20 @@ influence {
 # ---------------------------------------------------------------------------
 
 influence {
-  from             = [dp.version_handler]
+  from             = [dp.version_handler, dp.navigation_guide_builder]
   to               = fr.embed_workbench_payload
   effect           = "material"
-  mechanism        = "The document template writes the tool version into the generator meta tag."
+  mechanism        = "The document template writes the tool version into the generator meta tag and the page title into the title element, and it reads both from the navigation data."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.diagram_plan, source.workbench_plan]
 }
 
 influence {
-  from     = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector]
+  from     = [dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector]
   to       = fr.embed_workbench_payload
   effect   = "none"
-  because  = "The embedder serializes any payload value with the same escaping and inlines the script as opaque text, so payload content, validation stages, CLI parsing, and the contents of the client script do not change the embedding rules."
+  because  = "The embedder serializes any payload value with the same escaping and inlines the script as opaque text, so records, snapshots, source texts, validation stages, CLI parsing, and the contents of the client script do not change the embedding rules."
   under    = workload.semantic_changes
   holds_if = [assumption.fixed_stage_contracts]
   cites    = source.workbench_plan
@@ -310,7 +310,7 @@ influence {
   from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.se_text_catalog, dp.se_layout_engines, dp.se_canvas_controller, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector]
   to       = fr.render_workbench_shell
   effect   = "none"
-  because  = "The shell reads only the embedded payload and its own registry and never reads the source texts; validation stages, CLI parsing, byte delivery, and registered diagram code reach it only through the payload."
+  because  = "The shell reads only the embedded payload and its own registry; it indexes the source texts by file name for the source panel and the overview and shows none of them itself; validation stages, CLI parsing, byte delivery, and registered diagram code reach it only through the payload."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
@@ -385,7 +385,7 @@ influence {
   from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.payload_embedder, dp.workbench_shell, dp.workbench_views, dp.se_d4_requirement_builder, dp.se_d5_decomposition_builder, dp.se_d6_rtm_builder, dp.se_d9_module_structure_builder, dp.se_d13_measures_tree_builder, dp.se_d14_junction_builder, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_diagram_explanations
   effect   = "none"
-  because  = "The explanation catalog is a static, model-independent table of plain-English diagram descriptions and glossary terms."
+  because  = "The explanation catalog is a static, model-independent table of plain-English diagram descriptions."
   under    = workload.semantic_changes
   holds_if = [assumption.fixed_stage_contracts]
   cites    = source.systems_plan
@@ -425,33 +425,33 @@ influence {
 # 23-28. Six SE Diagram Builder leaves (Scope H: dp.se_diagram_builders)
 # ---------------------------------------------------------------------------
 
-# --- D4: Requirement Diagram (payload records, snapshot cycles, focus presets, graph layout) ---
+# --- D4: Requirement Diagram (payload records, snapshot cycles and checks, focus presets, graph layout) ---
 influence {
-  from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.se_layout_engines]
+  from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.workbench_shell, dp.se_layout_engines]
   to               = fr.se_d4_requirement_diagram
   effect           = "material"
-  mechanism        = "D4 reads the parsed payload records and inherited needs, uses the snapshot cycles and the navigation focus presets to choose its subject, and places boxes with the graph layout."
+  mechanism        = "D4 reads the parsed payload records and inherited needs through the payload indexes and text parts of the shell, uses the snapshot cycles and the navigation focus presets to choose its subject, marks criteria that the snapshot does not verify, and places boxes with the graph layout."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_d4_requirement_diagram
   effect   = "none"
-  because  = "D4 reads only the embedded payload records and the layout function, never the source texts; validation stages and CLI parsing reach it through the payload, and the shell, views, prose catalog, canvas, and source panel never feed the builder; theme tokens set only its colors."
+  because  = "D4 reads only the embedded payload records, the shell's indexes over them, and the layout function, never the source texts; validation stages and CLI parsing reach it through the payload, and the views, prose catalog, canvas, and source panel never feed the builder; theme tokens set only its colors."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
 }
 
-# --- D5: Functional Decomposition Tree (payload hierarchy and snapshot classifications, tree layout) ---
+# --- D5: Functional Decomposition Tree (payload hierarchy, snapshot order, and selection; page grid) ---
 influence {
   from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder, dp.workbench_shell]
   to               = fr.se_d5_decomposition_tree
   effect           = "material"
-  mechanism        = "D5 reads the payload records, follows the active snapshot's design order, and draws the walk to the part that the shell holds as the selection."
+  mechanism        = "D5 reads the payload records through the shell's indexes, follows the active snapshot's design order, and draws the walk to the part that the shell holds as the selection."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
@@ -472,7 +472,7 @@ influence {
   from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder, dp.workbench_shell]
   to               = fr.se_d6_rtm
   effect           = "material"
-  mechanism        = "D6 reads payload records for the stakeholder-to-scenario chain and the active snapshot's order and verified criteria, and marks the row of the part that the shell holds as the selection."
+  mechanism        = "D6 reads payload records for the stakeholder-to-scenario chain through the shell's indexes and the active snapshot's order and verified criteria, keeps the rows of the shell's shared branch filter, and marks the row of the part that the shell holds as the selection."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
@@ -488,7 +488,7 @@ influence {
   cites    = source.workbench_plan
 }
 
-# --- D9: Module Structure Diagram (payload module records, tree layout) ---
+# --- D9: Module Structure Diagram (payload module and flow records and selection; own lanes and layers) ---
 influence {
   from             = [dp.payload_embedder, dp.model_records_projector, dp.workbench_shell]
   to               = fr.se_d9_module_structure
@@ -509,43 +509,43 @@ influence {
   cites    = source.workbench_plan
 }
 
-# --- D13: Measures Tree (payload criteria, tree layout) ---
+# --- D13: Measures Tree (payload criteria, snapshot order, conditions, and checks, tree layout) ---
 influence {
-  from             = [dp.payload_embedder, dp.model_records_projector, dp.se_layout_engines]
+  from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder, dp.workbench_shell, dp.se_layout_engines]
   to               = fr.se_d13_measures_tree
   effect           = "material"
-  mechanism        = "D13 reads the payload's criteria and allocated_from links and places nodes with the tree layout."
+  mechanism        = "D13 reads the payload's criteria and allocated_from links through the shell's indexes, keeps the criteria that apply in the active snapshot, follows its design order, marks the criteria that it does not verify, and places nodes with the tree layout."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_d13_measures_tree
   effect   = "none"
-  because  = "Criterion allocation links are declared facts independent of any context's assessment, and D13 uses no navigation preset, source text, shell, view, prose, canvas, or source panel output; theme tokens set only its colors."
+  because  = "D13 reads only payload records, the active snapshot, and the shell's indexes over them, and uses no navigation preset, source text, view, prose, canvas, or source panel output; validation stages reach it through the payload, and theme tokens set only its colors."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan
 }
 
-# --- D14: Module Junction Diagram (payload junction kinds, graph layout) ---
+# --- D14: Module Junction Diagram (payload junction kinds and their guide text, tree layout) ---
 influence {
-  from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder, dp.se_layout_engines]
+  from             = [dp.payload_embedder, dp.model_records_projector, dp.context_snapshot_builder, dp.navigation_guide_builder, dp.workbench_shell, dp.se_layout_engines]
   to               = fr.se_d14_module_junction
   effect           = "material"
-  mechanism        = "D14 draws the S/C/F/? junction kinds delivered in the active snapshot, names scope members from the payload records, and places boxes with the graph layout."
+  mechanism        = "D14 draws the S/C/F/? junction kinds delivered in the active snapshot, names scope members from the payload records through the shell's indexes, explains each junction in its table with the guide text of the navigation data, and places boxes with the tree layout."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
 }
 
 influence {
-  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.navigation_guide_builder, dp.workbench_shell, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
+  from     = [dp.version_handler, dp.file_and_syntax_admission, dp.schema_and_graph_resolver, dp.snapshot_selector, dp.core_assessment_engine, dp.local_owner_registry, dp.validation_presenter, dp.diagram_arg_parser, dp.diagram_assessment_bridge, dp.buffered_diagram_sink, dp.workbench_views, dp.se_text_catalog, dp.se_canvas_controller, dp.source_text_projector, dp.source_panel, dp.color_theme_switcher]
   to       = fr.se_d14_module_junction
   effect   = "none"
-  because  = "D14 reads only the payload's junction kinds and records and the layout function and uses no navigation preset, source text, shell, view, prose, canvas, or source panel output; theme tokens set only its colors."
+  because  = "D14 reads only the payload's junction kinds, records, and guide text, the shell's indexes over them, and the layout function, and uses no source text, view, prose, canvas, or source panel output; theme tokens set only its colors."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan

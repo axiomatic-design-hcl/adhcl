@@ -22,17 +22,17 @@ state "bridged_result" {
 }
 
 state "model_records_payload" {
-  description = "Plain JSON-tagged records projected from the resolved model (files, design, sources, workloads, assumptions, contexts, stakeholders, needs, constraints, FRs, DPs, decisions, couplings, states, process variables, modules, flows, scenarios, influences, default cells, expectations) with the language contract, hierarchy numbers and active and leaf ID sets."
+  description = "Plain JSON-tagged records projected from the resolved model (files, design, sources, workloads, assumptions, contexts, stakeholders, needs, constraints, FRs, DPs, decisions, couplings, states, process variables, modules, flows, scenarios, influences, default cells, expectations) with the language contract, hierarchy numbers, the inherited needs of each FR, the assessed feasibility of each candidate, and active and leaf ID sets."
   cites       = [source.workbench_plan]
 }
 
 state "context_snapshots" {
-  description = "One Go-derived assessment snapshot for the unconditional context and one for each declared operating context, holding matrices, classifications, cycles, junction kinds, design orders, cell counts, build stages, one-influence trials, impacts, verified criteria, findings, finding counts, and inherited needs."
+  description = "One Go-derived assessment snapshot for the unconditional context and one for each declared operating context, holding matrices, classifications, cycles, junction kinds, design orders, cell counts, build stages, one-influence trials, impacts, verified criteria, findings, and finding counts."
   cites       = [source.workbench_plan, source.reader_sections]
 }
 
 state "navigation_presets" {
-  description = "Payload navigation data: generalized filter presets per top-level FR branch, requirement-diagram focus presets, source-file decision filters, sibling-set scopes in hierarchy order, finding-code guide text, default context, tool version, profile, and candidate."
+  description = "Payload navigation data: page title, one entry per operating context with its availability, one focus preset per top-level FR branch, the default single FR and default scope, guide text for finding codes, junctions, and classifications, default context, tool version, profile, and candidate."
   cites       = [source.workbench_plan]
 }
 
@@ -47,12 +47,12 @@ state "embedded_payload_document" {
 }
 
 state "workbench_shell_state" {
-  description = "Client-side workbench state: active reader section and tab, active operating context, selected record or matrix pair, browser history, search query, guide dialog, and the URL hash route."
+  description = "Client-side workbench state: active reader section and tab, active operating context, selected record or matrix pair, browser history, search query, guide dialog, the branch filter that the tables share, and the URL hash route."
   cites       = source.workbench_plan
 }
 
 state "workbench_view_state" {
-  description = "Client-side per-view selections: stakeholder and branch filters, the opened levels of the design matrix, the influence under trial, the start of a what-if, and the finding tier and code filters."
+  description = "Client-side per-view selections: stakeholder filter, the opened levels of the design matrix, the influence under trial, the start of a what-if, and the finding tier and code filters."
   cites       = source.workbench_plan
 }
 
@@ -129,7 +129,7 @@ fr "build_workbench_payload" {
   cites      = [source.diagram_plan, source.systems_plan, source.workbench_plan, source.workbench_source_and_theme]
 
   criterion "complete_deterministic_payload" {
-    statement      = "diagram.Build performs no I/O, emits identical payload values for identical inputs, delivers every declared record, the text of every selected core file, and every derived fact (matrices, classifications, cycles, junction kinds, design orders, cell counts, build stages, one-influence trials, impacts, verified criteria, findings and counts, inherited needs, hierarchy numbers) for each operating context, preserves ? unknowns, and requires no derivation in the client."
+    statement      = "diagram.Build performs no I/O, emits identical payload values for identical inputs, delivers every declared record, the text of every selected core file, the inherited needs and hierarchy numbers of the records, and every derived fact (matrices, classifications, cycles, junction kinds, design orders, cell counts, build stages, one-influence trials, impacts, verified criteria, findings and counts) for each operating context, preserves ? unknowns, and requires no derivation in the client."
     metric         = "pure diagram.Build derives a deterministic complete payload covering records, per-context snapshots, and navigation presets with zero undeclared links"
     op             = "=="
     value          = true
@@ -215,7 +215,7 @@ dp "embedded_html_renderer" {
   controls       = [fr.render_diagram_html]
   responsibility = "Render the payload as one self-contained page: embed the JSON and inline CSS and app script through render.go, and compose the workbench shell, the twelve workbench views, the Systems Engineering diagram subsystem, the source panel, and the color theme switch in the client script."
   decision       = "selected"
-  reads_state    = [state.model_records_payload, state.context_snapshots, state.navigation_presets]
+  reads_state    = [state.model_records_payload, state.context_snapshots, state.navigation_presets, state.source_texts_payload]
   bounded_by     = [constraint.go_native_hcl, constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
   holds_if       = [assumption.read_only_downstream]
   cites          = [source.diagram_plan, source.systems_plan, source.workbench_plan]
@@ -510,12 +510,12 @@ fr "project_model_records" {
   alias      = "FR3.3.1"
   parent     = dp.diagram_view_builder
   need       = [need.visual_design_diagram]
-  statement  = "Project every declared model record with its source file and its start and end lines, every hierarchy number, the active and leaf ID sets, and the language contract into plain JSON-tagged records without computing any assessment."
+  statement  = "Project every declared model record with its source file and its start and end lines, every hierarchy number, the active and leaf ID sets, the inherited needs of each FR, the assessed feasibility of each decision candidate, and the language contract into plain JSON-tagged records without adding an assessment of its own."
   bounded_by = [constraint.no_derived_logic_in_presentation]
   cites      = [source.diagram_plan, source.workbench_plan]
 
   criterion "faithful_record_projection" {
-    statement      = "Every declared record kind of the model, including default cells and expectations, appears in the payload with its source file and the start and end lines of its block, references kept as IDs, hierarchy numbers following sibling-set order, and the active and leaf FR and DP ID sets; no link or field is invented."
+    statement      = "Every declared record kind of the model, including default cells and expectations, appears in the payload with its source file and the start and end lines of its block, references kept as IDs, hierarchy numbers following sibling-set order, and the active and leaf FR and DP ID sets; an FR without a need of its own carries the needs that the schema's inheritance rule gives it and the FRs they come from; each candidate carries the feasibility that the active run assessed; no other link or field is added."
     metric         = "the payload record sets equal the resolved model records for every declared kind with hierarchy numbers and ID sets in sibling-set order"
     op             = "=="
     value          = true
@@ -535,7 +535,7 @@ fr "build_context_snapshots" {
   cites      = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 
   criterion "one_derived_snapshot_per_context" {
-    statement      = "The payload holds exactly one snapshot for the unconditional context plus one per declared context, each carrying the matrices, classifications, cycles, junction kinds (uncoupled S, decoupled C, coupled F, unresolved ?), design orders, cell counts, impacts, verified criteria, findings with counts, and inherited needs of that context's assessment, with ? never recorded as 0; every scope with a design pairing lists stages in which no DP affects the FR of another DP of the same stage unless both are in one cycle, and every such sibling scope lists one trial for each known cross influence, which equals the assessment of the scope with that one effect set to none."
+    statement      = "The payload holds exactly one snapshot for the unconditional context plus one per declared context, each carrying the matrices, classifications, cycles, junction kinds (uncoupled S, decoupled C, coupled F, unresolved ?), design orders, cell counts, impacts, verified criteria, and findings with counts of that context's assessment, with ? never recorded as 0; every scope with a design pairing lists stages in which no DP affects the FR of another DP of the same stage unless both are in one cycle, and every such sibling scope lists one trial for each known cross influence, which equals the assessment of the scope with that one effect set to none."
     metric         = "snapshot count equals the number of declared contexts plus one and each snapshot equals the assessment of its context"
     op             = "=="
     value          = true
@@ -550,12 +550,12 @@ fr "build_navigation_presets" {
   alias      = "FR3.3.3"
   parent     = dp.diagram_view_builder
   need       = [need.visual_design_diagram]
-  statement  = "Generate the navigation presets and guide text from the model and the request: tree branch filters, requirement-diagram focus presets, decision source-file filters, matrix scopes, finding-code meaning and action, default context, tool version, profile, and candidate."
+  statement  = "Generate the navigation presets and guide text from the model, the assessment, and the request: the operating contexts with their availability, the branch and single-FR focus presets of the requirement diagram, the default matrix scope, the meaning of each finding code, junction, and classification, the default context, tool version, profile, and candidate."
   bounded_by = [constraint.no_derived_logic_in_presentation]
   cites      = [source.workbench_plan]
 
   criterion "generalized_navigation_presets" {
-    statement      = "The payload offers one branch filter per top-level FR branch, a Coupled cycle focus only when a snapshot reports a cycle plus one focus per top-level branch and a Single FR focus, one decision filter per source file, matrix scopes in sibling-set hierarchy order, a guide entry for every finding code, and no model-specific literal text."
+    statement      = "The payload offers one focus preset per top-level FR branch, the first leaf FR as the single-FR focus, the first sibling scope with more than one FR as the default scope, one entry per assessed operating context that names the reason when it is blocked, a meaning and an action for every finding code, a meaning for every junction and classification, and no model-specific literal text."
     metric         = "navigation presets derive entirely from the declared model, the snapshots, and the request with no hard-coded model names"
     op             = "=="
     value          = true
@@ -589,7 +589,7 @@ fr "project_source_texts" {
 dp "model_records_projector" {
   alias          = "DP3.3.1"
   controls       = [fr.project_model_records]
-  responsibility = "Project the resolved Graph and selection into plain JSON-tagged record structs, the language contract, hierarchy numbers, and active and leaf ID sets in records.go, with references kept as IDs and a stable order."
+  responsibility = "Project the resolved Graph and selection into plain JSON-tagged record structs, the language contract, hierarchy numbers, and active and leaf ID sets in records.go and build.go, with references kept as IDs and a stable order, taking inherited needs, leaf sets, and candidate feasibility from the assessment package."
   decision       = "selected"
   owns_state     = [state.model_records_payload]
   reads_state    = [state.bridged_result]
@@ -600,7 +600,7 @@ dp "model_records_projector" {
 dp "context_snapshot_builder" {
   alias          = "DP3.3.2"
   controls       = [fr.build_context_snapshots]
-  responsibility = "Map each operating context's validate.Result and Snapshot into one JSON-tagged snapshot in snapshots.go, reading matrix cells through the assessment accessor and deriving junction kinds, design orders, cell counts, impacts, verified criteria, findings, and inherited needs, and taking build stages and one-influence trials from the assessment package."
+  responsibility = "Map each operating context's validate.Result and Snapshot into one JSON-tagged snapshot in snapshots.go, reading matrix cells through the assessment accessor and deriving junction kinds, cell counts, finding tiers, and finding counts, taking design orders, impacts, verified criteria, build stages, and one-influence trials from the assessment package, and listing every context with its availability."
   decision       = "selected"
   owns_state     = [state.context_snapshots]
   reads_state    = [state.bridged_result, state.model_records_payload]
@@ -611,10 +611,10 @@ dp "context_snapshot_builder" {
 dp "navigation_guide_builder" {
   alias          = "DP3.3.3"
   controls       = [fr.build_navigation_presets]
-  responsibility = "Derive navigation presets and fixed finding-code guide text in navigation.go from the projected records, the snapshots, and the request echo, with the default context, tool version, profile, and candidate."
+  responsibility = "Derive navigation presets in navigation.go from the resolved graph, the active FR and DP sets, the projected leaf IDs, the snapshots, and the request echo, and hold the fixed guide text for finding codes, junctions, and classifications."
   decision       = "selected"
   owns_state     = [state.navigation_presets]
-  reads_state    = [state.build_version, state.diagram_request, state.model_records_payload, state.context_snapshots]
+  reads_state    = [state.build_version, state.diagram_request, state.bridged_result, state.model_records_payload, state.context_snapshots]
   holds_if       = [assumption.read_only_downstream]
   cites          = [source.workbench_plan]
 }
@@ -635,7 +635,7 @@ pv "pv_model_records_projector" {
   alias    = "PV3.3.1"
   realizes = [dp.model_records_projector]
   kind     = "go_file"
-  address  = "internal/diagram/records.go"
+  address  = "internal/diagram/records.go; internal/diagram/build.go"
   cites    = [source.diagram_plan, source.workbench_plan]
 }
 
@@ -643,7 +643,7 @@ pv "pv_context_snapshot_builder" {
   alias    = "PV3.3.2"
   realizes = [dp.context_snapshot_builder]
   kind     = "go_file"
-  address  = "internal/diagram/snapshots.go; internal/assessment/stages.go; internal/assessment/trial.go"
+  address  = "internal/diagram/snapshots.go; internal/assessment/stages.go; internal/assessment/trial.go; internal/assessment/verified.go"
   cites    = [source.diagram_plan, source.workbench_plan]
 }
 
@@ -709,7 +709,7 @@ influence {
   from             = [dp.model_records_projector]
   to               = fr.build_navigation_presets
   effect           = "material"
-  mechanism        = "Branch filters, focus presets, source-file filters, and scopes derive from the projected top-level branches, source files, and hierarchy order."
+  mechanism        = "The single-FR focus is the first projected leaf FR, and every preset names an FR by the ID that the projected records carry."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.workbench_plan
@@ -719,7 +719,7 @@ influence {
   from             = [dp.context_snapshot_builder]
   to               = fr.build_navigation_presets
   effect           = "material"
-  mechanism        = "The Coupled cycle focus preset exists only when a snapshot scope reports a cycle, and guide entries cover the finding codes present in the snapshots."
+  mechanism        = "The snapshot builder lists the operating contexts with their availability, its matrix order gives the default scope, and its finding tiers enter the guide text of each finding code."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.workbench_plan
@@ -759,7 +759,7 @@ influence {
   from     = [dp.source_text_projector]
   to       = fr.build_navigation_presets
   effect   = "none"
-  because  = "Navigation presets derive from the records, the snapshots, and the request echo; they never read the source texts."
+  because  = "Navigation presets derive from the graph, the records, the snapshots, and the request echo; they never read the source texts."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_source_and_theme
@@ -883,7 +883,7 @@ fr "show_record_source" {
   alias      = "FR3.4.5"
   parent     = dp.embedded_html_renderer
   need       = [need.visual_design_diagram]
-  statement  = "Show the raw .ad.hcl source beside the view: the block of the selected record with its lines highlighted, or any selected core file, from the payload source texts, with names that lead to their records."
+  statement  = "Show the raw .ad.hcl source beside the view, in the place of the reading panel: the block of the selected record with its lines highlighted, or any selected core file, from the payload source texts, with names that lead to their records. While it is closed, quote the block of the selected record in the reading panel."
   bounded_by = [constraint.self_contained_accessible_html, constraint.no_derived_logic_in_presentation]
   cites      = [source.workbench_source_and_theme, source.reader_sections]
 
@@ -925,7 +925,7 @@ dp "payload_embedder" {
   responsibility = "Assemble the HTML document from the embedded workbench.html.tmpl in render.go: generator meta tag with the tool version, noscript notice, inline workbench.css, the payload as one JSON element with HTML-significant characters escaped, and the inline client scripts of assets/js joined in one fixed order inside one function scope, with a stable key order."
   decision       = "selected"
   owns_state     = [state.embedded_payload_document, state.rendered_html_bytes]
-  reads_state    = [state.build_version, state.model_records_payload, state.context_snapshots, state.navigation_presets]
+  reads_state    = [state.build_version, state.model_records_payload, state.context_snapshots, state.navigation_presets, state.source_texts_payload]
   bounded_by     = [constraint.go_native_hcl, constraint.self_contained_accessible_html]
   holds_if       = [assumption.read_only_downstream]
   cites          = [source.diagram_plan, source.workbench_plan]
@@ -934,7 +934,7 @@ dp "payload_embedder" {
 dp "workbench_shell" {
   alias          = "DP3.4.2"
   controls       = [fr.render_workbench_shell]
-  responsibility = "Provide the generic app frame in data.js, parts.js, panel.js, guide.js, shell.js, and workbench.css: payload indexes, a view registry that builds the section and tab bars and the number shortcuts, hash routing over browser history, search, the reading panel, the guide dialog, the context switcher, the assessed-JSON export, and the print stylesheet."
+  responsibility = "Provide the generic app frame in data.js, parts.js, panel.js, guide.js, shell.js, and workbench.css: payload indexes and text parts, a view registry with optional hooks for selection, keys, and pointer notes, one fixed table of sections, tabs, and record homes by view ID that builds the section and tab bars and the number shortcuts, the branch filter that the tables share, hash routing over browser history, search, the reading panel, the guide dialog, the context switcher, the assessed-JSON export, and the print stylesheet."
   decision       = "selected"
   owns_state     = [state.workbench_shell_state]
   reads_state    = [state.embedded_payload_document, state.navigation_presets]
@@ -978,7 +978,7 @@ dp "systems_diagrams_subsystem" {
 dp "source_panel" {
   alias          = "DP3.4.5"
   controls       = [fr.show_record_source]
-  responsibility = "Own the source panel in source.js and workbench.css: show it beside the view from the top-bar switch or from any record's source control, render the payload text as numbered lines whose every character passes the one HTML escaping function, link the names that are records, highlight and scroll to the selected record's lines, offer a file picker, and close it on Escape before the selection."
+  responsibility = "Own the source panel in source.js and workbench.css: quote a record's block for the reading panel with the control that opens the full file, show the panel beside the view from that control or from the top-bar switch, render the payload text as numbered lines whose every character passes the one HTML escaping function, link the names that are records, highlight and scroll to the selected record's lines, offer a file picker, and close it on Escape before the selection."
   decision       = "selected"
   owns_state     = [state.source_panel_state]
   reads_state    = [state.embedded_payload_document]
@@ -1209,7 +1209,7 @@ influence {
   from             = [dp.payload_embedder]
   to               = fr.render_workbench_shell
   effect           = "material"
-  mechanism        = "The shell reads the parsed payload (records for the search and the reading panel, snapshots for the context switcher, presets for the guide) that the embedder delivers."
+  mechanism        = "The shell reads the parsed payload (records for the search, the reading panel, and the guide, snapshots and context entries for the context switcher) that the embedder delivers."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.workbench_plan
@@ -1279,7 +1279,7 @@ influence {
   from             = [dp.workbench_shell]
   to               = fr.show_record_source
   effect           = "material"
-  mechanism        = "The shell holds the selection that the panel follows, and its reading panel renders the source control of a record, which is how a reader opens the panel on that record."
+  mechanism        = "The shell holds the selection that the panel follows, gives the panel the side area of the page while it is open, closes it on the first Escape, and places the quoted block with its source control in the reading panel."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.workbench_source_and_theme
@@ -1299,7 +1299,7 @@ influence {
   from     = [dp.source_panel]
   to       = fr.render_workbench_shell
   effect   = "none"
-  because  = "The panel handles its own opening, closing, and file choice; the shell's routing, search, reading panel content, guide, and context switcher work the same with or without it."
+  because  = "The shell decides when the side area holds the panel instead of the reading panel, and what the reading panel says about a record does not depend on how the panel lays out or highlights text; routing, search, the guide, and the context switcher work the same with or without it."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_source_and_theme
@@ -1339,7 +1339,7 @@ influence {
   from     = [dp.workbench_views, dp.systems_diagrams_subsystem]
   to       = fr.render_workbench_shell
   effect   = "none"
-  because  = "The shell iterates a view registry and never reads view internals, so adding or changing a registered view does not change routing, search, the reading panel, or the guide."
+  because  = "The shell reaches a view only through its registry entry (label, has, draw, mark, and the optional hooks) and never reads view internals, so changing what a registered view draws or keeps does not change routing, search, the reading panel, or the guide."
   under    = workload.semantic_changes
   holds_if = [assumption.read_only_downstream]
   cites    = source.workbench_plan

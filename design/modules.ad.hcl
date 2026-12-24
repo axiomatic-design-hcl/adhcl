@@ -207,10 +207,10 @@ module "records_projection" {
   within            = module.diagram_view_subsystem
   realizes          = [dp.model_records_projector]
   inputs            = ["Completed validate.Result with non-nil Snapshot and its resolved model.Graph."]
-  outputs           = ["JSON-tagged record structs for every declared record kind, hierarchy numbers, and active and leaf FR and DP ID sets."]
+  outputs           = ["JSON-tagged record structs for every declared record kind with inherited needs and candidate feasibility, hierarchy numbers, and active and leaf FR and DP ID sets."]
   owns_state        = [state.model_records_payload]
   dependencies      = [module.diagram_bridge]
-  invariants        = ["Pure function performing zero I/O and holding no global mutable state.", "References stay as IDs; no link is invented and no assessment is computed.", "Record and key order is stable and independent of Go map iteration order."]
+  invariants        = ["Pure function performing zero I/O and holding no global mutable state.", "References stay as IDs; no link is invented, and inherited needs and feasibility are taken from the assessment package.", "Record and key order is stable and independent of Go map iteration order."]
   failure_behavior  = "Return an explicit error if Snapshot or Graph is nil; never panic on absent optional blocks."
   acceptance_checks = [fr.project_model_records.criterion.faithful_record_projection, scenario.d1_diagram_stdout_and_workbench, scenario.d11_diagram_manifest_directory_parity]
   cites             = [source.diagram_plan, source.workbench_plan]
@@ -221,7 +221,7 @@ module "context_snapshots" {
   within            = module.diagram_view_subsystem
   realizes          = [dp.context_snapshot_builder]
   inputs            = ["One validate.Result per operating context and the projected records."]
-  outputs           = ["One JSON-tagged snapshot per context holding matrices, classifications, cycles, junction kinds, design orders, cell counts, impacts, verified criteria, findings and counts, and inherited needs."]
+  outputs           = ["One JSON-tagged snapshot per context holding matrices, classifications, cycles, junction kinds, design orders, cell counts, build stages, one-influence trials, impacts, verified criteria, and findings and counts, and one availability entry per context."]
   owns_state        = [state.context_snapshots]
   dependencies      = [module.diagram_bridge, module.records_projection]
   invariants        = ["Matrices read cells through the assessment accessor so ? unknowns never become 0.", "Junction kinds derive strictly from scope classification (uncoupled S, decoupled C, coupled F, unresolved ?).", "Each snapshot equals the assessment of exactly one context."]
@@ -234,12 +234,12 @@ module "navigation_guide" {
   alias             = "M3.3.3"
   within            = module.diagram_view_subsystem
   realizes          = [dp.navigation_guide_builder]
-  inputs            = ["Projected records, context snapshots, the parsed request, and the tool version."]
-  outputs           = ["Navigation presets, finding-code guide text, default context, tool version, profile, and candidate."]
+  inputs            = ["The active validate.Result with its graph and active sets, projected leaf IDs, context snapshots and availability entries, the parsed request, and the tool version."]
+  outputs           = ["Navigation presets, guide text for finding codes, junctions, and classifications, default context, tool version, profile, and candidate."]
   owns_state        = [state.navigation_presets]
-  dependencies      = [module.version_cmd, module.diagram_cli, module.records_projection, module.context_snapshots]
-  invariants        = ["Presets derive from the model and snapshots only; no model-specific name or count is hard-coded.", "The Coupled cycle focus exists only when a snapshot reports a cycle.", "Every finding code present in a snapshot has guide text."]
-  failure_behavior  = "Emit empty preset lists when the model has no branches or no decisions without panicking."
+  dependencies      = [module.version_cmd, module.diagram_cli, module.diagram_bridge, module.records_projection, module.context_snapshots]
+  invariants        = ["Presets derive from the model and snapshots only; no model-specific name or count is hard-coded.", "Every diagnostic code, junction, and classification has guide text.", "A blocked context keeps its entry and names the reason."]
+  failure_behavior  = "Emit an empty branch list and no single-FR focus when the model has no FR branches or leaf FRs, without panicking."
   acceptance_checks = [fr.build_navigation_presets.criterion.generalized_navigation_presets, scenario.d14_diagram_navigation_presets]
   cites             = source.workbench_plan
 }
@@ -253,7 +253,7 @@ module "source_texts" {
   owns_state        = [state.source_texts_payload]
   dependencies      = [module.diagram_bridge, module.validation_delivery, module.records_projection]
   invariants        = ["Pure function performing zero I/O; the text is the admitted bytes, never a second read of the file.", "Each file name equals the file field of the records that the file declares.", "Order is by file name and independent of Go map iteration order."]
-  failure_behavior  = "Emit an empty list when the result exposes no sources, so the page shows no source control instead of failing."
+  failure_behavior  = "Emit an empty list when the result exposes no sources; a completed assessment always exposes the core files that declare its records."
   acceptance_checks = [fr.project_source_texts.criterion.assessed_source_texts, scenario.d15_payload_source_texts]
   cites             = source.workbench_source_and_theme
 }
@@ -269,7 +269,7 @@ module "payload_embedding" {
   inputs            = ["Finished payload value, tool version, embedded workbench.html.tmpl, workbench.css, the client scripts of assets/js, and target io.Writer."]
   outputs           = ["One self-contained HTML document byte stream with the escaped JSON payload element."]
   owns_state        = [state.embedded_payload_document, state.rendered_html_bytes]
-  dependencies      = [module.version_cmd, module.records_projection, module.context_snapshots, module.navigation_guide]
+  dependencies      = [module.version_cmd, module.records_projection, module.context_snapshots, module.navigation_guide, module.source_texts]
   invariants        = ["The JSON element escapes <, >, &, U+2028, and U+2029 so no model string can end the element.", "Output loads nothing from outside itself, its only outside addresses are the fixed reading links of the guide, and it holds no timestamps, yielding identical bytes for identical payloads.", "The document carries a noscript notice and the generator meta tag with the tool version."]
   failure_behavior  = "Return the encoding or writer error to the caller so partial HTML is never delivered."
   acceptance_checks = [fr.embed_workbench_payload.criterion.deterministic_escaped_payload_document, fr.render_diagram_html.criterion.self_contained_escaped_accessible_page, scenario.d3_diagram_byte_determinism, scenario.d9_diagram_xss_escaping]
@@ -280,12 +280,12 @@ module "workbench_shell" {
   alias             = "M3.4.2"
   within            = module.diagram_renderer
   realizes          = [dp.workbench_shell]
-  inputs            = ["Parsed embedded payload, navigation presets, and keyboard and pointer events."]
+  inputs            = ["Parsed embedded payload, navigation presets, the registry entries of the views, and keyboard and pointer events."]
   outputs           = ["Section and tab bars, hash route with history, search results, reading panel, guide dialog, context switcher, assessed-JSON export, and print layout."]
   owns_state        = [state.workbench_shell_state]
   dependencies      = [module.payload_embedding, module.navigation_guide]
-  invariants        = ["The section and tab bars and the number shortcuts are built from a view registry; the shell never reads view internals.", "The hash route restores the tab and the selection.", "The shell indexes and filters payload facts and derives no design fact."]
-  failure_behavior  = "Show an in-page error notice and keep the last good view when the payload is missing or malformed."
+  invariants        = ["The section and tab bars and the number shortcuts are built from one table of view IDs and a view registry; the shell reaches a view only through its registry entry and never reads view internals.", "The hash route restores the tab and the selection.", "The shell indexes and filters payload facts and derives no design fact."]
+  failure_behavior  = "Open the overview when the address names a tab that the page does not offer, drop a selection that the payload does not hold, and use the default context for a context without a snapshot. A payload that cannot be parsed stops the script, and only the static header remains."
   acceptance_checks = [fr.render_workbench_shell.criterion.keyboard_navigable_shell, scenario.w1_workbench_keyboard_and_routing, scenario.se_browser_reflow_and_contrast]
   cites             = source.workbench_plan
 }
@@ -313,7 +313,7 @@ module "source_panel" {
   owns_state        = [state.source_panel_state]
   dependencies      = [module.payload_embedding, module.workbench_shell, module.records_projection, module.source_texts]
   invariants        = ["Every character of source text passes the one HTML escaping function before it reaches the page.", "The highlighted lines are exactly the start to end lines of the record.", "Escape closes the panel before it clears the selection."]
-  failure_behavior  = "Show a notice in the panel when the payload has no text for the requested file, and keep the rest of the page working."
+  failure_behavior  = "Keep the shown file, highlight nothing, and say that the spec has no block for the selection when the selection has no source location."
   acceptance_checks = [fr.show_record_source.criterion.record_source_panel, scenario.w4_record_source_panel]
   cites             = source.workbench_source_and_theme
 }
@@ -340,12 +340,12 @@ module "se_text" {
   alias             = "M3.4.4.1"
   within            = module.systems_subsystem
   realizes          = [dp.se_text_catalog]
-  inputs            = ["Diagram key (one of the six kept diagrams) or glossary lookup."]
-  outputs           = ["Fixed plain-English About blocks (What, How, Who) and glossary entries."]
+  inputs            = ["Diagram key (one of the six kept diagrams)."]
+  outputs           = ["Fixed plain-English About blocks (What, How, Who)."]
   owns_state        = [state.se_text_table]
   dependencies      = []
   invariants        = ["All six diagrams have non-empty What, How, and Who plain-English entries.", "Fixed text never claims SysML conformance or XMI interchange."]
-  failure_behavior  = "Return an empty entry for unknown keys without raising an error."
+  failure_behavior  = "A key without an entry raises a script error when its tab is drawn; the keys are the fixed IDs of the six tabs."
   acceptance_checks = [fr.se_diagram_explanations.criterion.complete_six_about_entries, scenario.se_text_coverage]
   cites             = source.systems_plan
 }
@@ -359,7 +359,7 @@ module "se_layouts" {
   owns_state        = [state.se_layout_primitives]
   dependencies      = []
   invariants        = ["No two placed boxes overlap in either layout.", "Every routed edge begins on its source box border and terminates on its target box border.", "All coordinates are deterministic integers."]
-  failure_behavior  = "Return empty drawings for empty node inputs without raising an error."
+  failure_behavior  = "The graph layout returns an empty drawing when no lane has an item; the tree layout needs one root, and a builder without a root asks for no layout."
   acceptance_checks = [fr.se_geometric_layouts.criterion.non_overlapping_connected_geometry, scenario.se_layout_geometry_invariants]
   cites             = source.systems_plan
 }
@@ -373,7 +373,7 @@ module "se_canvas" {
   owns_state        = [state.se_canvas_state]
   dependencies      = [module.workbench_shell, module.se_text, module.se_layouts, module.se_d4_requirement, module.se_d5_decomposition, module.se_d6_rtm, module.se_d9_module_structure, module.se_d13_measures_tree, module.se_d14_junction]
   invariants        = ["Each diagram has at most one tab, reachable by keyboard.", "Pan, zoom, and fit-to-view are available by pointer and keyboard.", "Export makes no network request and draws only what is visible on the canvas."]
-  failure_behavior  = "Show a gap card for a diagram whose builder reports no data and keep the other tabs usable."
+  failure_behavior  = "Offer no tab for a diagram without source records, show a gap card when a filter leaves nothing to draw, and keep the other tabs usable."
   acceptance_checks = [fr.se_diagram_canvas.criterion.usable_diagram_canvas, scenario.se_canvas_navigation_and_export]
   cites             = source.workbench_plan
 }
@@ -386,12 +386,12 @@ module "se_d4_requirement" {
   alias             = "M_D4"
   within            = module.se_builders_subsystem
   realizes          = [dp.se_d4_requirement_builder]
-  inputs            = ["Payload requirement, DP, criterion, scenario, constraint, and need records, inherited needs, snapshot cycles, focus presets, and the graph layout."]
+  inputs            = ["Payload requirement, DP, criterion, scenario, constraint, and need records, inherited needs, snapshot cycles and verified criteria, focus presets, the payload indexes of the shell, and the graph layout."]
   outputs           = ["Requirement graph drawing specification for the selected focus."]
   owns_state        = [state.se_d4_view]
-  dependencies      = [module.payload_embedding, module.records_projection, module.context_snapshots, module.navigation_guide, module.se_layouts]
-  invariants        = ["Every arrow corresponds to a typed schema reference or an inherited need in the payload.", "FRs lacking criteria, DPs, or scenarios emit dashed Not in source stub boxes.", "The Coupled cycle focus is offered only when the payload reports a cycle."]
-  failure_behavior  = "Return an empty drawing (triggering a gap card) when the model has no FRs."
+  dependencies      = [module.payload_embedding, module.workbench_shell, module.records_projection, module.context_snapshots, module.navigation_guide, module.se_layouts]
+  invariants        = ["Every arrow corresponds to a typed schema reference or an inherited need in the payload.", "FRs lacking needs, criteria, or DPs and criteria lacking checks emit dashed Missing stub boxes.", "The coupled-cycle focus is offered only when the active snapshot reports a cycle."]
+  failure_behavior  = "Offer no tab when the model has no active FRs."
   acceptance_checks = [fr.se_d4_requirement_diagram.criterion.d4_declared_requirement_arrows, scenario.se_d4_d14_graphs]
   cites             = [source.systems_plan, source.workbench_plan]
 }
@@ -419,7 +419,7 @@ module "se_d6_rtm" {
   owns_state        = [state.se_d6_view]
   dependencies      = [module.payload_embedding, module.workbench_shell, module.records_projection, module.context_snapshots]
   invariants        = ["Every active DP receives a row, and every criterion and criterion-less FR of the shown branch receives a CSV row.", "A missing link displays Not written, and a check never implies a test pass."]
-  failure_behavior  = "Return empty rows when no active FRs exist."
+  failure_behavior  = "Offer no tab when no active DPs exist."
   acceptance_checks = [fr.se_d6_rtm.criterion.d6_criterion_traceability, scenario.se_d6_rtm_table]
   cites             = [source.systems_plan, source.workbench_plan]
 }
@@ -442,12 +442,12 @@ module "se_d13_measures_tree" {
   alias             = "M_D13"
   within            = module.se_builders_subsystem
   realizes          = [dp.se_d13_measures_tree_builder]
-  inputs            = ["Payload FR criteria with criterion.allocated_from edges and the tree layout."]
+  inputs            = ["Payload FR criteria with criterion.allocated_from edges, the order, conditions, and verified criteria of the active snapshot, the payload indexes of the shell, and the tree layout."]
   outputs           = ["Criterion hierarchy drawing specification."]
   owns_state        = [state.se_d13_view]
-  dependencies      = [module.payload_embedding, module.records_projection, module.se_layouts]
-  invariants        = ["Every tree edge matches an exact criterion.allocated_from reference.", "Qualitative criteria without metric/op/value are tagged Not measurable."]
-  failure_behavior  = "Return an empty drawing when no criteria exist."
+  dependencies      = [module.payload_embedding, module.workbench_shell, module.records_projection, module.context_snapshots, module.se_layouts]
+  invariants        = ["Every edge between criteria matches an exact criterion.allocated_from reference.", "Qualitative criteria without metric/op/value are tagged Not measurable."]
+  failure_behavior  = "Offer no tab when no criteria apply, and show a gap card when the filter for criteria without a check leaves none."
   acceptance_checks = [fr.se_d13_measures_tree.criterion.d13_exact_allocation_tree, scenario.se_d5_d9_d13_trees]
   cites             = [source.systems_plan, source.workbench_plan]
 }
@@ -456,12 +456,12 @@ module "se_d14_junction" {
   alias             = "M_D14"
   within            = module.se_builders_subsystem
   realizes          = [dp.se_d14_junction_builder]
-  inputs            = ["Snapshot junction kinds and scope members, payload records, and the graph layout."]
+  inputs            = ["Snapshot junction kinds and scope members, payload records, the junction and classification meanings of the guide text, the payload indexes of the shell, and the tree layout."]
   outputs           = ["S/C/F/? scope composition drawing specification and junction table rows."]
   owns_state        = [state.se_d14_view]
-  dependencies      = [module.payload_embedding, module.records_projection, module.context_snapshots, module.se_layouts]
+  dependencies      = [module.payload_embedding, module.workbench_shell, module.records_projection, module.context_snapshots, module.navigation_guide, module.se_layouts]
   invariants        = ["Junction kinds are displayed exactly as delivered in the snapshot and never derived in the client.", "Unresolved scopes link to their matrix in the FRs to DPs view."]
-  failure_behavior  = "Return an empty drawing when no assessed scopes exist."
+  failure_behavior  = "Offer no tab when no assessed scope has a DP."
   acceptance_checks = [fr.se_d14_module_junction.criterion.d14_classification_derived_junctions, scenario.se_d4_d14_graphs]
   cites             = [source.systems_plan, source.workbench_plan]
 }

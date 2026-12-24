@@ -10,7 +10,7 @@
 # ---------------------------------------------------------------------------
 
 state "se_text_table" {
-  description = "Fixed plain-English catalog of What/How/Who explanations and SE glossary terms for the six kept diagrams, held in the embedded client script."
+  description = "Fixed plain-English catalog of What/How/Who explanations, which name the systems engineering term of each diagram, for the six kept diagrams, held in the embedded client script."
   cites       = [source.systems_plan, source.workbench_plan]
 }
 
@@ -62,7 +62,7 @@ fr "se_diagram_explanations" {
   alias      = "FR3.4.4.1"
   parent     = dp.systems_diagrams_subsystem
   need       = [need.systems_engineering_views]
-  statement  = "Provide fixed plain-English What, How, and Who descriptions and glossary definitions for the six systems engineering diagrams."
+  statement  = "Provide fixed plain-English What, How, and Who descriptions for the six systems engineering diagrams."
   bounded_by = [constraint.not_sysml]
   cites      = [source.axiomatic_design_doc, source.systems_plan, source.workbench_plan]
 
@@ -145,7 +145,7 @@ fr "se_diagram_canvas" {
 dp "se_text_catalog" {
   alias          = "DP3.4.4.1"
   controls       = [fr.se_diagram_explanations]
-  responsibility = "Hold all fixed plain-English diagram explanations and SE glossary definitions for the six kept diagrams in one table in the embedded client script."
+  responsibility = "Hold all fixed plain-English diagram explanations for the six kept diagrams in one table in the embedded client script."
   decision       = "selected"
   owns_state     = [state.se_text_table]
   cites          = [source.axiomatic_design_doc, source.systems_plan, source.workbench_plan]
@@ -154,7 +154,7 @@ dp "se_text_catalog" {
 dp "se_layout_engines" {
   alias          = "DP3.4.4.2"
   controls       = [fr.se_geometric_layouts]
-  responsibility = "Provide two model-free pure integer layout functions, a tree layout and a laned graph layout, reusing text wrapping and box dimensions, in the embedded client script."
+  responsibility = "Provide two model-free pure integer layout functions, a tree layout and a laned graph layout, with one fixed box size and spacing, in the embedded client script."
   decision       = "selected"
   owns_state     = [state.se_layout_primitives]
   cites          = [source.axiomatic_design_doc, source.systems_plan, source.workbench_plan]
@@ -201,7 +201,7 @@ pv "pv_se_canvas_controller" {
   alias    = "PV3.4.4.4"
   realizes = [dp.se_canvas_controller]
   kind     = "js_file"
-  address  = "internal/diagram/assets/js/canvas.js:canvasView,wireCanvas,fitCanvas,exportPng"
+  address  = "internal/diagram/assets/js/canvas.js:canvasView,wireCanvas,fitCanvas,markCanvas,exportPng; internal/diagram/assets/js/sediagrams.js:about"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -212,7 +212,7 @@ influence {
   from             = [dp.se_text_catalog]
   to               = fr.se_diagram_explanations
   effect           = "material"
-  mechanism        = "The fixed text catalog directly supplies every diagram's What, How, and Who descriptions and glossary entries."
+  mechanism        = "The fixed text catalog directly supplies every diagram's What, How, and Who descriptions."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.systems_plan
@@ -293,7 +293,7 @@ influence {
   from     = [dp.se_layout_engines, dp.se_diagram_builders, dp.se_canvas_controller]
   to       = fr.se_diagram_explanations
   effect   = "none"
-  because  = "The text catalog is a static table of plain-English text and glossary terms with no dependency on layouts, builders, or the canvas."
+  because  = "The text catalog is a static table of plain-English text with no dependency on layouts, builders, or the canvas."
   under    = workload.semantic_changes
   holds_if = [assumption.fixed_stage_contracts]
   cites    = source.systems_plan
@@ -341,7 +341,7 @@ fr "se_d4_requirement_diagram" {
   cites     = [source.systems_plan, source.workbench_plan]
 
   criterion "d4_declared_requirement_arrows" {
-    statement      = "Every arrow in D4 comes from a typed reference or an inherited need delivered in the payload, the coupled-cycle focus exists only when the payload reports a cycle, missing criteria/DPs/scenarios appear as stub boxes, and boxes do not overlap."
+    statement      = "Every arrow in D4 comes from a typed reference or an inherited need delivered in the payload, the coupled-cycle focus exists only when the active snapshot reports a cycle, missing needs, criteria, DPs, and checks appear as stub boxes, and boxes do not overlap."
     metric         = "D4 renders non-overlapping requirement graphs for each focus preset with zero invented links"
     op             = "=="
     value          = true
@@ -413,12 +413,12 @@ fr "se_d13_measures_tree" {
   alias     = "FR_D13"
   parent    = dp.se_diagram_builders
   need      = [need.systems_engineering_views]
-  statement = "Build the D13 Measures Tree rendering criterion allocation hierarchies from criterion.allocated_from, tagging qualitative criteria as Not measurable."
+  statement = "Build the D13 Measures Tree rendering the criteria that apply in the active context as allocation hierarchies from criterion.allocated_from, tagging qualitative criteria as Not measurable and marking criteria without a check."
   cites     = [source.systems_plan, source.workbench_plan]
 
   criterion "d13_exact_allocation_tree" {
-    statement      = "Every edge in D13 equals one criterion.allocated_from reference, operational criteria format exact predicates, and qualitative criteria show the Not measurable tag."
-    metric         = "D13 tree exactly reflects criterion.allocated_from links and predicate vs qualitative tags"
+    statement      = "Every edge between criteria in D13 equals one criterion.allocated_from reference, a criterion without one hangs under the FR that declares it, operational criteria format exact predicates, qualitative criteria show the Not measurable tag, and a criterion is marked as without a check exactly when the active snapshot does not verify it."
+    metric         = "D13 tree exactly reflects criterion.allocated_from links, predicate vs qualitative tags, and the verified criteria of the active snapshot"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
@@ -452,7 +452,7 @@ fr "se_d14_module_junction" {
 dp "se_d4_requirement_builder" {
   alias          = "DP_D4"
   controls       = [fr.se_d4_requirement_diagram]
-  responsibility = "Build the requirement graph for the selected focus preset and its relation edges from payload records using the graph layout."
+  responsibility = "Build the requirement graph and its relation edges for the selected focus (the cycle of a snapshot scope, a branch preset, or one FR) from payload records and verified criteria using the graph layout."
   decision       = "selected"
   owns_state     = [state.se_d4_view]
   holds_if       = [assumption.read_only_downstream]
@@ -492,7 +492,7 @@ dp "se_d9_module_structure_builder" {
 dp "se_d13_measures_tree_builder" {
   alias          = "DP_D13"
   controls       = [fr.se_d13_measures_tree]
-  responsibility = "Build the criterion allocation measures tree from payload criteria using the tree layout."
+  responsibility = "Build the criterion allocation measures tree from the payload criteria that apply in the active snapshot and its verified criteria, using the tree layout."
   decision       = "selected"
   owns_state     = [state.se_d13_view]
   holds_if       = [assumption.read_only_downstream]
@@ -531,7 +531,7 @@ pv "pv_se_d6_rtm" {
   alias    = "PV_D6"
   realizes = [dp.se_d6_rtm_builder]
   kind     = "js_function"
-  address  = "internal/diagram/assets/js/trace.js:traceRows,traceCsv"
+  address  = "internal/diagram/assets/js/trace.js:traceCsv"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -564,7 +564,7 @@ pv "pv_se_d14_junction" {
 cells "se_builders_unlisted_zero" {
   scope    = dp.se_diagram_builders
   unlisted = "none"
-  because  = "Each of the six SE diagram builders reads only the embedded payload, the selection of the shell, and the shared layout functions; no builder reads or mutates another builder's output."
+  because  = "Each of the six SE diagram builders reads only the embedded payload through the shell's indexes and text parts, the selection and the shared branch filter of the shell, and the shared layout functions; no builder reads or mutates another builder's output."
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -612,7 +612,7 @@ influence {
   from             = [dp.se_d13_measures_tree_builder]
   to               = fr.se_d13_measures_tree
   effect           = "material"
-  mechanism        = "measuresDrawing constructs the criterion allocated_from hierarchy with predicate and qualitative tags."
+  mechanism        = "measuresDrawing constructs the criterion allocated_from hierarchy with predicate, qualitative, and missing-check tags."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
@@ -622,7 +622,7 @@ influence {
   from             = [dp.se_d14_junction_builder]
   to               = fr.se_d14_module_junction
   effect           = "material"
-  mechanism        = "junctionDrawing lays out the payload's S/C/F/? junction kinds as scope drawings and the junction table."
+  mechanism        = "junctionDrawing lays out the payload's S/C/F/? junction kinds as scope drawings, and the junctions view adds the junction table."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]

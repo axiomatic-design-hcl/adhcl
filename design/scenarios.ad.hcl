@@ -1,6 +1,6 @@
 # Acceptance, change, and failure scenarios covering every active leaf FR
 # criterion across version, validate (V1-V12), diagram (D1-D15), the workbench
-# shell, views, source panel, and color theme (W1-W7), and the six systems
+# shell, views, source panel, and color theme (W1-W8), and the six systems
 # engineering diagrams.
 
 # ---------------------------------------------------------------------------
@@ -278,10 +278,10 @@ scenario "d10_diagram_with_errors_delivers" {
   kind        = "operational"
   verifies    = [fr.bridge_validated_snapshot.criterion.shared_validation_assessment]
   under       = workload.semantic_changes
-  description = "D10: Run diagram on a complete assessment containing a failed_expectation error; exit code 0 and the Risks and Findings view displays the error finding."
+  description = "D10: Run diagram on a complete assessment containing a failed_expectation error; exit code 0 and the Findings view displays the error finding."
   steps = [
     "Run 'adhcl diagram' on a model whose core assessment completes with a failed_expectation finding.",
-    "Expect exit code 0 and the payload findings and the Risks and Findings view showing the failed_expectation error code and count.",
+    "Expect exit code 0 and the payload findings and the Findings view showing the failed_expectation error code and count.",
   ]
   cites = source.diagram_plan
 }
@@ -328,8 +328,8 @@ scenario "d14_diagram_navigation_presets" {
   under       = workload.semantic_changes
   description = "D14: Run diagram on two differently shaped models (one with a coupled cycle and several top-level branches, one without a cycle); presets follow each model with no model-specific text."
   steps = [
-    "Run 'adhcl diagram' on a model with three top-level FR branches, two source files with decisions, and a coupled scope, and on a model with one branch and no cycle.",
-    "Expect one branch filter and one focus preset per top-level branch, a Coupled cycle focus only in the first model, one decision filter per source file, scopes in hierarchy order, a guide entry for every finding code present, and no fixed branch or file names in either payload.",
+    "Run 'adhcl diagram' on a model with three top-level FR branches, a coupled scope, and a blocked context, and on a model with one root FR and no cycle.",
+    "Expect one focus preset per top-level branch, the first leaf FR as the single-FR focus, the first scope with more than one FR as the default scope, a context entry that names why the blocked context is not available, a guide entry for every finding code, junction, and classification, and no fixed branch or file names in either payload.",
   ]
   cites = source.workbench_plan
 }
@@ -345,7 +345,7 @@ scenario "w1_workbench_keyboard_and_routing" {
   description = "W1: Drive the generated workbench by keyboard only; every section and tab, the search, the reading panel, the guide, and the context switcher are reachable, and the URL hash restores the state."
   steps = [
     "Open the generated page in a headless browser, press keys 1 to 4, Cmd/Ctrl+K, /, ?, and Esc, switch the operating context, select a record, and go back.",
-    "Reload with the resulting URL hash and expect the same tab, selection, and context, no console error, and no network request; export the assessed JSON and expect it to equal the payload snapshot.",
+    "Reload with the resulting URL hash and expect the same tab, selection, and context, no console error, and no network request; export the assessed JSON and expect it to equal the payload.",
   ]
   cites = source.workbench_plan
 }
@@ -366,13 +366,13 @@ scenario "w3_payload_shape_change" {
   kind              = "change"
   verifies          = [fr.build_context_snapshots.criterion.one_derived_snapshot_per_context]
   vary              = [dp.context_snapshot_builder]
-  expect_affected   = [fr.build_context_snapshots, fr.build_navigation_presets, fr.render_workbench_shell, fr.render_workbench_views, fr.se_d4_requirement_diagram, fr.se_d5_decomposition_tree, fr.se_d6_rtm, fr.se_d14_module_junction]
-  expect_unaffected = [fr.project_model_records, fr.embed_workbench_payload, fr.se_diagram_explanations, fr.se_geometric_layouts, fr.se_d9_module_structure, fr.se_d13_measures_tree, fr.deliver_diagram_bytes, fr.parse_diagram_request, fr.report_version]
+  expect_affected   = [fr.build_context_snapshots, fr.build_navigation_presets, fr.render_workbench_shell, fr.render_workbench_views, fr.se_d4_requirement_diagram, fr.se_d5_decomposition_tree, fr.se_d6_rtm, fr.se_d13_measures_tree, fr.se_d14_module_junction]
+  expect_unaffected = [fr.project_model_records, fr.embed_workbench_payload, fr.se_diagram_explanations, fr.se_geometric_layouts, fr.se_d9_module_structure, fr.deliver_diagram_bytes, fr.parse_diagram_request, fr.report_version]
   under             = workload.semantic_changes
-  description       = "W3: Change a snapshot field name or shape; the navigation presets, shell, views, and the four snapshot-reading SE diagrams must change with it, while record projection, embedding, layouts, text, and the context-free diagrams stay untouched."
+  description       = "W3: Change a snapshot field name or shape; the navigation presets, shell, views, and the five snapshot-reading SE diagrams must change with it, while record projection, embedding, layouts, text, and the context-free module diagram stay untouched."
   steps = [
     "Rename one snapshot key in snapshots.go and observe which client functions and Go tests fail.",
-    "Expect only the navigation builder, shell, twelve views, and the D4, D5, D6, and D14 builders to need updates.",
+    "Expect only the navigation builder, shell, twelve views, and the D4, D5, D6, D13, and D14 builders to need updates.",
   ]
   cites = source.workbench_plan
 }
@@ -443,6 +443,21 @@ scenario "w7_theme_token_change" {
   cites = source.workbench_source_and_theme
 }
 
+scenario "w8_view_replacement" {
+  kind              = "change"
+  verifies          = [fr.render_workbench_shell.criterion.keyboard_navigable_shell]
+  vary              = [dp.workbench_views]
+  expect_affected   = [fr.render_workbench_views, fr.switch_color_theme]
+  expect_unaffected = [fr.render_workbench_shell, fr.show_record_source, fr.embed_workbench_payload, fr.build_context_snapshots, fr.se_d4_requirement_diagram, fr.se_d5_decomposition_tree, fr.se_d6_rtm, fr.se_d9_module_structure, fr.se_d13_measures_tree, fr.se_d14_module_junction]
+  under             = workload.semantic_changes
+  description       = "W8: Replace every view with a different one under the same registry contract; routing, selection, keys, pointer notes, the reading panel, and the source panel keep working, because the shell reaches a view only through its registry entry."
+  steps = [
+    "Join the client scripts of the shell, the theme, and the source panel with two substitute views, and open the page in a headless browser.",
+    "Move between the substitute views, select a matrix pair, press an arrow key, point at a cell, switch the source panel, and go back; expect the substitute hooks to receive each event, the address to follow, and no script error.",
+  ]
+  cites = source.workbench_plan
+}
+
 # ---------------------------------------------------------------------------
 # Systems Engineering subsystem scenarios (six kept diagrams)
 # ---------------------------------------------------------------------------
@@ -490,7 +505,7 @@ scenario "se_d4_d14_graphs" {
   description = "Verify D4 (Requirement Diagram) and D14 (Module Junction Diagram) drawings and tables."
   steps = [
     "Generate a page for a hierarchical model with missing criteria on one FR and uncoupled, decoupled, coupled, and unresolved scopes.",
-    "Assert every D4 arrow traces to a declared ref or inherited need, the Coupled cycle focus exists only for the coupled model, missing criteria emit one stub box, and D14 shows S, C, F, and ? exactly as delivered in the snapshot with unresolved scopes linking to their matrix.",
+    "Assert every D4 arrow traces to a declared ref or inherited need, the coupled-cycle focus exists only for the coupled model, an FR without criteria gets one stub box, and D14 shows S, C, F, and ? exactly as delivered in the snapshot with unresolved scopes linking to their matrix.",
   ]
   cites = [source.systems_plan, source.workbench_plan]
 }
@@ -529,7 +544,7 @@ scenario "se_builder_independence_change" {
   description       = "Varying one SE diagram builder (D6 RTM) affects only D6, the shared canvas, and the theme check of its colors; the five sibling SE builders, layouts, text, and the twelve workbench views remain unaffected."
   steps = [
     "Modify the RTM row construction in trace.js without changing payload fields or the layout functions.",
-    "Run the client unit tests across all six builders and assert only D6 output and its canvas tab change.",
+    "Run the browser test, which opens all six diagrams and the twelve views, and assert only the D6 table and its CSV file change.",
   ]
   cites = [source.axiomatic_design_doc, source.workbench_plan]
 }

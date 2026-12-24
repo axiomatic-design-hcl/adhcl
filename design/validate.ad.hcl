@@ -216,7 +216,7 @@ pv "pv_core_assessment_engine" {
   alias    = "PV2.3"
   realizes = [dp.core_assessment_engine]
   kind     = "go_package"
-  address  = "internal/assessment (assess.go, cells.go, classify.go, hierarchy.go, profile.go, expect.go, candidates.go, evidence_math.go, impact.go, needs.go)"
+  address  = "internal/assessment (assess.go, types.go, cells.go, classify.go, order.go, hierarchy.go, leaves.go, profile.go, expect.go, candidates.go, evidence_math.go, impact.go, needs.go)"
   cites    = source.axiomatic_design_doc
 }
 
@@ -232,7 +232,7 @@ pv "pv_validation_presenter" {
   alias    = "PV2.5"
   realizes = [dp.validation_presenter]
   kind     = "go_packages"
-  address  = "internal/validate (validate.go, compose.go, provenance.go, result.go); internal/result; internal/report"
+  address  = "internal/validate (validate.go, pipeline.go, compose.go, provenance.go, result.go); internal/result; internal/report"
   cites    = source.axiomatic_design_doc
 }
 
