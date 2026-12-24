@@ -22,6 +22,7 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Fixed
 
+- The requirement diagram marks a requirement that has no acceptance criterion with a dashed box, as it does for a missing need, design parameter, or check.
 - `adhcl version` no longer prints `adhcl dev` for a binary installed with `go install github.com/axiomatic-design-hcl/adhcl/cmd/adhcl@vX.Y.Z`. Without a linker-injected version, it prints the module version that Go records in the binary. `make build` still prints `adhcl dev`.
 
 ## v0.3.0

@@ -47,7 +47,7 @@ const out={errors:p.errors,violations:p.violations,views:[],
  theme:{initial:"",toggled:false,saved:false,recolored:false,restored:false},
  contexts:[],disabledContexts:0,contextShown:false,search:{opened:false,results:0,closed:false},
  sections:[],guide:{opened:false,links:[],closed:false},
- canvases:[],saved:{},trial:{offered:false,applied:false,reset:false},otherChecks:{want:false,offered:false,switched:false},panels:{opened:0,broken:[]},whatIf:{asked:0,missing:[]},resources:[]};
+ canvases:[],bare:{want:0,got:0},saved:{},trial:{offered:false,applied:false,reset:false},otherChecks:{want:false,offered:false,switched:false},panels:{opened:0,broken:[]},whatIf:{asked:0,missing:[]},resources:[]};
 const tabs=%s;
 const model=JSON.parse(document.getElementById("model-data").textContent);
 const $=(s,r)=>(r||document).querySelector(s),$$=(s,r)=>[...(r||document).querySelectorAll(s)];
@@ -141,6 +141,11 @@ try{
   if(rects.length){click($('[data-cv="in"]'));zoomed=at()!==start;click($('[data-cv="fit"]'));
    const n=saves.length;click($('[data-cv="png"]'));await until(()=>saves.length>n);png=saves.length>n&&saves.at(-1).href.startsWith("data:image/png");}
   out.canvases.push({tab:t,boxes:rects.length,overlaps,zoomed,png});}
+ show("requirements");
+ for(const key of $$("[data-req]",view).map((b)=>b.dataset.req)){act("data-req",key);
+  const drawnIDs=$$("#cv-g [data-go]").map((n)=>n.dataset.go);
+  out.bare.want+=model.frs.filter((f)=>drawnIDs.includes(f.id)&&!f.criteria.length).length;
+  out.bare.got+=$$("#cv-g title").filter((n)=>n.textContent==="No acceptance criterion").length;}
  show("trace");const csv=await savedText("[data-csv]");
  out.saved.csvRows=csv.trim().split("\r\n").length-1;
  out.saved.wantRows=model.frs.filter((f)=>model.active_fr_ids.includes(f.id)).reduce((n,f)=>n+Math.max(1,f.criteria.filter((c)=>!c.under||[model.snapshots[ctx.value].context_id,model.snapshots[ctx.value].workload_id].includes(c.under)).length),0);
@@ -206,6 +211,7 @@ type probeResult struct {
 		Links          []string
 	}
 	Canvases []probeCanvas
+	Bare     struct{ Want, Got int }
 	Saved    struct {
 		CSVRows, WantRows int
 		JSON              bool
@@ -500,6 +506,9 @@ func assertTools(t *testing.T, c browserCase, result probeResult) {
 		if canvas.Boxes == 0 || canvas.Overlaps > 0 || !canvas.Zoomed || !canvas.PNG {
 			t.Errorf("drawing %+v, want boxes that do not overlap, zoom, and a PNG export", canvas)
 		}
+	}
+	if bare := result.Bare; bare.Got != bare.Want {
+		t.Errorf("requirement diagram marks %d requirements without a criterion, want %d", bare.Got, bare.Want)
 	}
 	if saved := result.Saved; saved.CSVRows != saved.WantRows || saved.WantRows == 0 || !saved.JSON {
 		t.Errorf("exports: %+v, want one CSV row for each criterion or requirement without one, and the payload as JSON", saved)

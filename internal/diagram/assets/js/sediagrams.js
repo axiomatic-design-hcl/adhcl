@@ -86,15 +86,10 @@ function requirementDrawing(frs) {
     note,
     full: text(R[id]),
   });
-  const stub = (lane, f, title) => {
-    put(lane, {
-      id: f + lane,
-      kind: "Missing",
-      title,
-      tone: "bad",
-      stub: true,
-    });
-    links.push({ from: f + lane, to: f, color: "--back" });
+  const stub = (lane, to, title) => {
+    const id = to + title;
+    put(lane, { id, kind: "Missing", title, tone: "bad", stub: true });
+    links.push({ from: id, to, color: "--back" });
   };
   for (const f of frs) {
     const cs = R[f].criteria;
@@ -128,6 +123,7 @@ function requirementDrawing(frs) {
       links.push({ from: d, to: f, color: "--how" });
     }
     if (!dpsFor(f).length) stub("how", f, "No design parameter");
+    if (!cs.length) stub("how", f, "No acceptance criterion");
     for (const c of cs) {
       const by = verifiedBy(c.id);
       put(
@@ -154,16 +150,7 @@ function requirementDrawing(frs) {
         );
         links.push({ from: s.id, to: c.id, color: "--ink3" });
       }
-      if (!by.length) {
-        put("check", {
-          id: c.id + "check",
-          kind: "Missing",
-          title: "No scenario checks this",
-          tone: "bad",
-          stub: true,
-        });
-        links.push({ from: c.id + "check", to: c.id, color: "--back" });
-      }
+      if (!by.length) stub("check", c.id, "No scenario checks this");
     }
   }
   return layoutLanes([
