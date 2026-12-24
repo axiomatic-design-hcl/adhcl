@@ -39,6 +39,7 @@ const paint = (t) => {
   return o + esc(t.slice(i));
 };
 const painted = {};
+let shownFile = null;
 function specPane() {
   const p = parts(S.sel);
   const r = p
@@ -48,17 +49,17 @@ function specPane() {
       ? R[p[0]]
       : null)
     : R[S.sel];
-  if (r?.file && FILES[r.file]) S.file = r.file;
-  S.file ??= D.design.file;
-  const lines = (painted[S.file] ??= paint(FILES[S.file].replace(/\n$/, "")))
-      .split("\n"),
-    hit = r?.file === S.file && r.line;
+  if (r?.file && FILES[r.file]) shownFile = r.file;
+  shownFile ??= D.design.file;
+  const source = FILES[shownFile].replace(/\n$/, "");
+  const lines = (painted[shownFile] ??= paint(source)).split("\n"),
+    hit = r?.file === shownFile && r.line;
   return `<div class="stick"><div class="pbar">${
     S.depth > 0 ? "<button data-back>Back</button>" : "<span></span>"
   }<button data-spec>Hide the spec</button></div>
   <div class="sph"><label for="file">Spec file</label><select id="file">${
     Object.keys(FILES).map((f) =>
-      `<option ${f === S.file ? "selected" : ""}>${esc(f)}</option>`
+      `<option ${f === shownFile ? "selected" : ""}>${esc(f)}</option>`
     ).join("")
   }</select><p class="muted">${
     S.sel && !hit
@@ -92,12 +93,12 @@ function toggleSource(on) {
 ACTIONS.spec = () => toggleSource(!S.src);
 ACTIONS.source = () => toggleSource(true);
 ACTIONS.file = (file) => {
-  S.file = file;
+  shownFile = file;
   S.sel = null;
   toggleSource(true);
 };
 CHANGES.file = (file) => {
-  S.file = file;
+  shownFile = file;
   S.sel = null;
   render();
 };

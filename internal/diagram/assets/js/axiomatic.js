@@ -1,4 +1,12 @@
 /* Axiomatic Design: the matrices between the domains, the premises, and the findings. */
+Object.assign(S, {
+  focus: null,
+  open: new Set(),
+  nall: false,
+  real: "pv",
+  tier: "design",
+  code: null,
+});
 function visible() {
   const frs = [], dps = [], blocks = [];
   (function walk(p, depth) {
@@ -36,6 +44,10 @@ const looped = (p) => scope(p).loops.length > 0;
 view("design", {
   label: "FRs to DPs",
   mark: mark,
+  bring: bringMark,
+  reveal: revealInMatrix,
+  key: (key) => parts(S.sel) && key.startsWith("Arrow") && stepCell(key),
+  hint: influenceNote,
   draw() {
     const v = visible(), n = v.dps.length, s = scope(S.focus);
     const w = $("#view").clientWidth - 52;
@@ -176,6 +188,79 @@ const setTrial = (pair) => {
 };
 ACTIONS.trial = (pair) => setTrial(trial === pair ? null : pair);
 ACTIONS.reset = () => setTrial(null);
+/* Open the levels that hold the selection. */
+function revealInMatrix(sel) {
+  const ids = parts(sel) || [sel];
+  const isDp = (id) => R[id].type === "dp";
+  if (!ids.every((id) => ["fr", "dp"].includes(R[id]?.type))) return;
+  if (inMatrix(sel)) return;
+  const homes = ids.map((id) => isDp(id) ? homeOf(id) : parentDp(id));
+  if (homes.every((h) => h === homes[0])) {
+    S.focus = homes[0];
+    S.open.clear();
+    return;
+  }
+  S.focus = null;
+  for (const h of homes) for (let x = h; x; x = homeOf(x)) S.open.add(x);
+}
+/* Arrow keys walk the matrix from the selected cell. */
+function stepCell(key) {
+  const v = visible(), [d, f] = parts(S.sel);
+  const i = v.dps.indexOf(d) + (key === "ArrowRight") - (key === "ArrowLeft");
+  const j = v.frs.findIndex((x) => x.id === f) + (key === "ArrowDown") -
+    (key === "ArrowUp");
+  if (!v.dps[i] || !v.frs[j]) return false;
+  S.sel = v.dps[i] + ">" + v.frs[j].id;
+  history.replaceState(history.state, "", addressOf("design", S.sel));
+  render();
+  return true;
+}
+/* The notes beside a cell: the written reason of an influence, or a link of another matrix. */
+function influenceNote(td) {
+  const [d, f] = td.dataset.pair.split(">");
+  const w = written(d, f)[0],
+    u = above(d, f),
+    i = w || (u && written(u.d, u.f)[0]);
+  const A = R[d].alias || "", B = R[f].alias || "";
+  const own = controls(d, f), eff = w ? effect(d, f) : null;
+  return `<b><span class="t-dp">${esc(A)} ${esc(name(d))}</span> ${
+    own
+      ? "controls"
+      : trial === td.dataset.pair
+      ? "is set aside from"
+      : eff === "material"
+      ? "affects"
+      : eff === "none"
+      ? "does not affect"
+      : eff
+      ? "may affect"
+      : "and"
+  } <span class="t-fr">${esc(B)} ${esc(name(f))}</span></b><p>${
+    w
+      ? esc(w.mechanism || w.because || "")
+      : u
+      ? `Written one level up, for ${esc(R[u.d].alias || name(u.d))} and ${
+        esc(R[u.f].alias || name(u.f))
+      }: ${esc(i.mechanism || i.because)}`
+      : "Nothing is written about this pair."
+  }</p>`;
+}
+const linkNote = (verb) => (td) => {
+  const [a, b] = td.dataset.pair.split(">");
+  return $(".mk", td) ? `${ref(a)} ${verb} ${ref(b)}` : "";
+};
+/* A matrix keeps its heads in place, so a cell must clear them on both sides. */
+function bringMark() {
+  const e = $(".mx .pin") || $(".mx tbody th.hot") || $(".mx thead th.hot");
+  bringInto(e, $(".mx thead")?.getBoundingClientRect().height);
+  if (e?.tagName !== "TD") return;
+  const v = $("#view"),
+    o = v.getBoundingClientRect(),
+    b = e.getBoundingClientRect(),
+    l = o.left + (innerWidth < 860 ? 190 : 264);
+  if (b.right > o.right) v.scrollLeft += b.right - o.right + 20;
+  else if (b.left < l) v.scrollLeft -= l - b.left;
+}
 function inMatrix(sel) {
   const v = visible();
   return (parts(sel) || [sel]).every((i) =>
@@ -262,6 +347,8 @@ function grid({ rows, cols, cell, rl, cl, lab, corner }) {
 view("mneeds", {
   label: "Needs to FRs",
   mark: mark,
+  bring: bringMark,
+  hint: linkNote("answers"),
   draw() {
     const cols = S.nall
       ? byRank(
@@ -342,6 +429,8 @@ view("mpv", {
   label: "DPs to PVs",
   has: () => T.pv.length || T.module.length,
   mark: mark,
+  bring: bringMark,
+  hint: linkNote("realizes"),
   draw() {
     const both = T.pv.length && T.module.some((m) => arr(m.realizes).length);
     const t = both ? S.real : T.pv.length ? "pv" : "module";

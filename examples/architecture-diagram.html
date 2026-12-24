@@ -2720,17 +2720,19 @@ const chips = (label, list) =>
       `<button ${attr} aria-pressed="${!!on}">${t}</button>`
     ).join("")
   }</div>`;
-const whoChips = () => {
-  const l = T.stakeholder.filter((s) =>
-    T.need.some((n) => n.stakeholder === s.id)
-  );
-  return l.length > 1
-    ? chips("Whose needs", [
-      ['data-who=""', !S.who, "Everyone"],
-      ...l.map((s) => [`data-who="${s.id}"`, S.who === s.id, esc(name(s.id))]),
-    ])
-    : "";
+const gapCard = (t) => `<p class="gapcard">${t}</p>`;
+
+/* What the page keeps while it is open. Each view adds its own part. */
+const S = {
+  ctx: D.nav.default_context,
+  tab: "overview",
+  sel: null,
+  depth: 0,
+  src: false,
+  br: null,
 };
+
+/* The branch filter, which every table with one row for each parameter shares. */
 const branchChips = () => {
   const l = ROOT.filter((d) => !isLeaf(d));
   return l.length
@@ -2777,10 +2779,22 @@ function saveText(file, type, content) {
 
 /* The registry. A view has a label, draw(), and, when it can show a new selection without
    being drawn again, mark(). has() tells whether the design has something to show in it.
+   The shell knows nothing else about a view, except for these optional members:
+     fixed             the drawing does not depend on the width that the spec panel leaves
+     enter(sel, kept)  the view opens; it returns what this step of the history must keep
+     reveal(sel)       opens what hides the selection
+     bring()           scrolls the selection into sight
+     key(key)          answers a key and tells whether it did
+     hint(td)          the note beside a matrix cell
+     asks(id)          tells whether the view already asks about the record
    ACTIONS answer a click on a control by its data attribute, CHANGES answer a select or an
    input by its ID, and RESIZE redraws the lines of a view. */
 const VIEWS = {}, ACTIONS = {}, CHANGES = {}, RESIZE = {};
 const view = (id, spec) => VIEWS[id] = spec;
+ACTIONS.br = (dp) => {
+  S.br = dp || null;
+  render();
+};
 
 /* A scenario counts only in its own context. When another context has more checks, say so. */
 const contextName = (key) =>
@@ -2980,7 +2994,7 @@ const P = {
       m = modulesOf(r.id),
       pv = pvsOf(r.id);
     return `<h2>${esc(name(r.id))}</h2><p>${prose(r.responsibility)}</p>${
-      live(r.id) && !(S.tab === "whatif" && S.start === r.id)
+      live(r.id) && !VIEWS[S.tab].asks?.(r.id)
         ? `<button class="act" data-whatif="${r.id}">What if this changes?</button>`
         : ""
     }` +
@@ -3124,7 +3138,7 @@ const P = {
       is = D.influences.filter((i) => arr(i.holds_if).includes(r.id)),
       cs = T.context.filter((c) => arr(c.assumes).includes(r.id));
     return `<h2>${esc(r.statement)}</h2><p>${stat(r.status)}</p>${
-      S.tab === "whatif" && S.start === r.id
+      VIEWS[S.tab].asks?.(r.id)
         ? ""
         : `<button class="act" data-whatif="${r.id}">What if this is false?</button>`
     }` + sec(
@@ -3880,6 +3894,7 @@ const paint = (t) => {
   return o + esc(t.slice(i));
 };
 const painted = {};
+let shownFile = null;
 function specPane() {
   const p = parts(S.sel);
   const r = p
@@ -3889,17 +3904,17 @@ function specPane() {
       ? R[p[0]]
       : null)
     : R[S.sel];
-  if (r?.file && FILES[r.file]) S.file = r.file;
-  S.file ??= D.design.file;
-  const lines = (painted[S.file] ??= paint(FILES[S.file].replace(/\n$/, "")))
-      .split("\n"),
-    hit = r?.file === S.file && r.line;
+  if (r?.file && FILES[r.file]) shownFile = r.file;
+  shownFile ??= D.design.file;
+  const source = FILES[shownFile].replace(/\n$/, "");
+  const lines = (painted[shownFile] ??= paint(source)).split("\n"),
+    hit = r?.file === shownFile && r.line;
   return `<div class="stick"><div class="pbar">${
     S.depth > 0 ? "<button data-back>Back</button>" : "<span></span>"
   }<button data-spec>Hide the spec</button></div>
   <div class="sph"><label for="file">Spec file</label><select id="file">${
     Object.keys(FILES).map((f) =>
-      `<option ${f === S.file ? "selected" : ""}>${esc(f)}</option>`
+      `<option ${f === shownFile ? "selected" : ""}>${esc(f)}</option>`
     ).join("")
   }</select><p class="muted">${
     S.sel && !hit
@@ -3933,12 +3948,12 @@ function toggleSource(on) {
 ACTIONS.spec = () => toggleSource(!S.src);
 ACTIONS.source = () => toggleSource(true);
 ACTIONS.file = (file) => {
-  S.file = file;
+  shownFile = file;
   S.sel = null;
   toggleSource(true);
 };
 CHANGES.file = (file) => {
-  S.file = file;
+  shownFile = file;
   S.sel = null;
   render();
 };
@@ -4255,9 +4270,9 @@ const about = (key) => {
   const [what, how, who] = ABOUT[key];
   return `<details class="abt"><summary>About this diagram</summary><dl><dt>What it shows</dt><dd>${what}</dd><dt>How to read it</dt><dd>${how}</dd><dt>Who uses it</dt><dd>${who}</dd></dl></details>`;
 };
-const gapCard = (t) => `<p class="gapcard">${t}</p>`;
 const alias = (id) => R[id].alias || "";
 const kindLine = (t, id) => t + (alias(id) ? " " + alias(id) : "");
+Object.assign(S, { req: null, one: null, down: false, unchecked: false });
 
 /* ---------- requirement diagram ---------- */
 const requirementFocus = () => {
@@ -4396,6 +4411,7 @@ function requirementDrawing(frs) {
 view("requirements", {
   label: "Requirement diagram",
   has: () => D.active_fr_ids.length,
+  fixed: true,
   mark: markCanvas,
   draw() {
     const list = requirementFocus();
@@ -4500,6 +4516,7 @@ ACTIONS.down = (on) => {
 view("measures", {
   label: "Measures",
   has: () => CRIT.length,
+  fixed: true,
   mark: markCanvas,
   draw() {
     const gaps = CRIT.length - checked(CRIT.map((c) => c.id));
@@ -4573,6 +4590,7 @@ function junctionDrawing() {
 view("junctions", {
   label: "Junctions",
   has: () => SCOPES.length && ROOT.length,
+  fixed: true,
   mark: markCanvas,
   draw() {
     const row = (p) => {
@@ -4604,6 +4622,7 @@ view("junctions", {
   },
 });
 /* The zigzag: needs, requirements, parameters, and process variables, level by level. */
+S.zz = new Set(SCOPES.filter((p) => p && (SCOPES.length <= 4 || !homeOf(p))));
 function zzRows() {
   const o = [];
   (function walk(p, depth) {
@@ -4652,6 +4671,12 @@ function walkOf(sel) {
 view("zigzag", {
   label: "Zigzag",
   mark: drawZig,
+  reveal(sel) {
+    const type = R[sel]?.type;
+    if (type !== "fr" && type !== "dp") return;
+    let h = type === "dp" ? homeOf(sel) : parentDp(sel);
+    for (; h; h = homeOf(h)) S.zz.add(h);
+  },
   draw() {
     const rows = zzRows(), w = walkOf(S.sel);
     const PVS = T.pv.length || T.module.length;
@@ -4953,10 +4978,6 @@ function traceCsv() {
 }
 ACTIONS.csv = () =>
   saveText("traceability.csv", "text/csv;charset=utf-8", traceCsv());
-ACTIONS.br = (dp) => {
-  S.br = dp || null;
-  render();
-};
 /* The module structure. A layer is the longest chain of dependencies beneath a module. */
 view("modules", {
   label: "Modules",
@@ -5432,18 +5453,25 @@ function flags() {
     ? `adhcl also reports ${said}. ${tabLink("findings", "See the findings")}`
     : "adhcl reports no findings.";
 }
-ACTIONS.json = () =>
-  saveText(
-    D.design.label + "-assessment.json",
-    "application/json",
-    JSON.stringify(D, (key, value) => key === "type" ? undefined : value, 2),
-  );
-ACTIONS.print = () => print();
+
 $("#view").addEventListener("mouseover", (e) => {
   if (S.tab !== "overview") return;
   markOv(e.target.closest(".glance .card")?.dataset.go);
 });
 /* Product: needs, what each need gets, and the decisions. */
+S.who = null;
+const whoChips = () => {
+  const l = T.stakeholder.filter((s) =>
+    T.need.some((n) => n.stakeholder === s.id)
+  );
+  return l.length > 1
+    ? chips("Whose needs", [
+      ['data-who=""', !S.who, "Everyone"],
+      ...l.map((s) => [`data-who="${s.id}"`, S.who === s.id, esc(name(s.id))]),
+    ])
+    : "";
+};
+
 view("needs", {
   label: "Need map",
   mark: drawChain,
@@ -5745,6 +5773,7 @@ ACTIONS.who = (who) => {
   render();
 };
 /* Engineering: build order, what if, and scenarios. */
+S.start = null;
 view("build", {
   label: "Build order",
   has: () => LIVE.length,
@@ -5889,6 +5918,13 @@ view("whatif", {
   label: "What if",
   has: () => LIVE.length,
   mark: () => drawRipple(),
+  enter(sel, kept) {
+    const type = R[sel]?.type;
+    if ((type === "dp" && live(sel)) || type === "assumption") S.start = sel;
+    else if (kept) S.start = kept;
+    return S.start;
+  },
+  asks: (id) => S.start === id,
   draw() {
     const load = (a) => {
         const x = ripple(a);
@@ -6200,14 +6236,23 @@ view("scenarios", {
   },
 });
 
+let hovered = null;
 $("#view").addEventListener("mouseover", (e) => {
   if (S.tab !== "whatif") return;
   const at = e.target.closest(".rip .card")?.dataset.go;
-  if (at === S.hover) return;
-  S.hover = at;
+  if (at === hovered) return;
+  hovered = at;
   drawRipple(at && at !== S.start ? at : null);
 });
 /* Axiomatic Design: the matrices between the domains, the premises, and the findings. */
+Object.assign(S, {
+  focus: null,
+  open: new Set(),
+  nall: false,
+  real: "pv",
+  tier: "design",
+  code: null,
+});
 function visible() {
   const frs = [], dps = [], blocks = [];
   (function walk(p, depth) {
@@ -6245,6 +6290,10 @@ const looped = (p) => scope(p).loops.length > 0;
 view("design", {
   label: "FRs to DPs",
   mark: mark,
+  bring: bringMark,
+  reveal: revealInMatrix,
+  key: (key) => parts(S.sel) && key.startsWith("Arrow") && stepCell(key),
+  hint: influenceNote,
   draw() {
     const v = visible(), n = v.dps.length, s = scope(S.focus);
     const w = $("#view").clientWidth - 52;
@@ -6385,6 +6434,79 @@ const setTrial = (pair) => {
 };
 ACTIONS.trial = (pair) => setTrial(trial === pair ? null : pair);
 ACTIONS.reset = () => setTrial(null);
+/* Open the levels that hold the selection. */
+function revealInMatrix(sel) {
+  const ids = parts(sel) || [sel];
+  const isDp = (id) => R[id].type === "dp";
+  if (!ids.every((id) => ["fr", "dp"].includes(R[id]?.type))) return;
+  if (inMatrix(sel)) return;
+  const homes = ids.map((id) => isDp(id) ? homeOf(id) : parentDp(id));
+  if (homes.every((h) => h === homes[0])) {
+    S.focus = homes[0];
+    S.open.clear();
+    return;
+  }
+  S.focus = null;
+  for (const h of homes) for (let x = h; x; x = homeOf(x)) S.open.add(x);
+}
+/* Arrow keys walk the matrix from the selected cell. */
+function stepCell(key) {
+  const v = visible(), [d, f] = parts(S.sel);
+  const i = v.dps.indexOf(d) + (key === "ArrowRight") - (key === "ArrowLeft");
+  const j = v.frs.findIndex((x) => x.id === f) + (key === "ArrowDown") -
+    (key === "ArrowUp");
+  if (!v.dps[i] || !v.frs[j]) return false;
+  S.sel = v.dps[i] + ">" + v.frs[j].id;
+  history.replaceState(history.state, "", addressOf("design", S.sel));
+  render();
+  return true;
+}
+/* The notes beside a cell: the written reason of an influence, or a link of another matrix. */
+function influenceNote(td) {
+  const [d, f] = td.dataset.pair.split(">");
+  const w = written(d, f)[0],
+    u = above(d, f),
+    i = w || (u && written(u.d, u.f)[0]);
+  const A = R[d].alias || "", B = R[f].alias || "";
+  const own = controls(d, f), eff = w ? effect(d, f) : null;
+  return `<b><span class="t-dp">${esc(A)} ${esc(name(d))}</span> ${
+    own
+      ? "controls"
+      : trial === td.dataset.pair
+      ? "is set aside from"
+      : eff === "material"
+      ? "affects"
+      : eff === "none"
+      ? "does not affect"
+      : eff
+      ? "may affect"
+      : "and"
+  } <span class="t-fr">${esc(B)} ${esc(name(f))}</span></b><p>${
+    w
+      ? esc(w.mechanism || w.because || "")
+      : u
+      ? `Written one level up, for ${esc(R[u.d].alias || name(u.d))} and ${
+        esc(R[u.f].alias || name(u.f))
+      }: ${esc(i.mechanism || i.because)}`
+      : "Nothing is written about this pair."
+  }</p>`;
+}
+const linkNote = (verb) => (td) => {
+  const [a, b] = td.dataset.pair.split(">");
+  return $(".mk", td) ? `${ref(a)} ${verb} ${ref(b)}` : "";
+};
+/* A matrix keeps its heads in place, so a cell must clear them on both sides. */
+function bringMark() {
+  const e = $(".mx .pin") || $(".mx tbody th.hot") || $(".mx thead th.hot");
+  bringInto(e, $(".mx thead")?.getBoundingClientRect().height);
+  if (e?.tagName !== "TD") return;
+  const v = $("#view"),
+    o = v.getBoundingClientRect(),
+    b = e.getBoundingClientRect(),
+    l = o.left + (innerWidth < 860 ? 190 : 264);
+  if (b.right > o.right) v.scrollLeft += b.right - o.right + 20;
+  else if (b.left < l) v.scrollLeft -= l - b.left;
+}
 function inMatrix(sel) {
   const v = visible();
   return (parts(sel) || [sel]).every((i) =>
@@ -6471,6 +6593,8 @@ function grid({ rows, cols, cell, rl, cl, lab, corner }) {
 view("mneeds", {
   label: "Needs to FRs",
   mark: mark,
+  bring: bringMark,
+  hint: linkNote("answers"),
   draw() {
     const cols = S.nall
       ? byRank(
@@ -6551,6 +6675,8 @@ view("mpv", {
   label: "DPs to PVs",
   has: () => T.pv.length || T.module.length,
   mark: mark,
+  bring: bringMark,
+  hint: linkNote("realizes"),
   draw() {
     const both = T.pv.length && T.module.some((m) => arr(m.realizes).length);
     const t = both ? S.real : T.pv.length ? "pv" : "module";
@@ -6851,30 +6977,7 @@ const lastTab = {};
 const openSection = (section) =>
   go(lastTab[section] || tabsOf(section)[0], null);
 
-/* ---------- state ---------- */
-const S = {
-  ctx: D.nav.default_context,
-  tab: "overview",
-  sel: null,
-  depth: 0,
-  src: false,
-  file: null,
-  who: null,
-  br: null,
-  nall: false,
-  real: "pv",
-  focus: null,
-  open: new Set(),
-  zz: new Set(SCOPES.filter((p) => p && (SCOPES.length <= 4 || !homeOf(p)))),
-  start: null,
-  hover: null,
-  req: null,
-  one: null,
-  down: false,
-  unchecked: false,
-  tier: "design",
-  code: null,
-};
+/* The tabs that show a kind of record best. */
 const HOMES = {
   fr: ["zigzag", "design", "requirements"],
   dp: ["zigzag", "design"],
@@ -6899,29 +7002,25 @@ const parts = (sel) => sel && sel.includes(">") ? sel.split(">") : null;
 const addressOf = (tab, sel) =>
   "#" + tab + (sel ? "/" + sel : "") +
   (S.ctx === D.nav.default_context ? "" : "?" + S.ctx);
-function go(tab, sel, push = true) {
+function go(tab, sel, push = true, kept = null) {
   if (!hasTab(tab)) tab = "overview";
   const address = addressOf(tab, sel);
   if (push && location.hash !== address) {
     S.depth++;
-    history.pushState({ n: S.depth, start: S.start }, "", address);
+    history.pushState({ n: S.depth }, "", address);
   }
   S.tab = tab;
   S.sel = sel || null;
-  if (tab === "whatif") {
-    const t = R[sel]?.type;
-    if ((t === "dp" && live(sel)) || t === "assumption") S.start = sel;
-    history.replaceState({ n: S.depth, start: S.start }, "");
-  }
-  reveal(sel);
+  const keep = VIEWS[tab].enter?.(S.sel, kept);
+  if (keep) history.replaceState({ n: S.depth, kept: keep }, "");
+  if (S.sel) VIEWS[tab].reveal?.(S.sel);
   render();
 }
 addEventListener("popstate", () => {
   S.depth = history.state?.n || 0;
-  S.start = history.state?.start || S.start;
-  readAddress();
+  readAddress(history.state?.kept);
 });
-function readAddress() {
+function readAddress(kept) {
   let address = location.hash.slice(1);
   try {
     address = decodeURIComponent(address);
@@ -6932,7 +7031,7 @@ function readAddress() {
   const [tab, ...rest] = place.split("/");
   const sel = rest.join("/"), p = parts(sel);
   setContext(D.snapshots[context] ? context : D.nav.default_context);
-  go(tab, R[sel] || (p && R[p[0]] && R[p[1]]) ? sel : null, false);
+  go(tab, R[sel] || (p && R[p[0]] && R[p[1]]) ? sel : null, false, kept);
 }
 function setContext(key) {
   if (key === S.ctx) return;
@@ -6944,37 +7043,6 @@ CHANGES.ctx = ACTIONS.ctx = (key) => {
   history.replaceState(history.state, "", addressOf(S.tab, S.sel));
   redrawInPlace();
 };
-function reveal(sel) {
-  if (!sel) return;
-  if (S.tab === "zigzag") {
-    const x = R[sel];
-    if (x?.type === "fr" || x?.type === "dp") {
-      for (
-        let h = x.type === "dp" ? homeOf(sel) : parentDp(sel);
-        h;
-        h = homeOf(h)
-      ) S.zz.add(h);
-    }
-    return;
-  }
-  if (S.tab !== "design") return;
-  const p = parts(sel);
-  const ids = p || [sel];
-  const t = ids.map((i) => R[i]?.type);
-  if (!t.every((x) => x === "fr" || x === "dp")) return;
-  const v = visible(),
-    ok = (i) =>
-      R[i].type === "dp" ? v.dps.includes(i) : v.frs.some((x) => x.id === i);
-  if (ids.every(ok)) return;
-  const homes = ids.map((i) => R[i].type === "dp" ? homeOf(i) : parentDp(i));
-  if (homes.every((h) => h === homes[0])) {
-    S.focus = homes[0];
-    S.open.clear();
-    return;
-  }
-  S.focus = null;
-  for (const h of homes) for (let x = h; x; x = homeOf(x)) S.open.add(x);
-}
 function pick(sel) { // select a record; stay on this tab unless the record is a matrix pair
   let t = S.tab;
   const p = parts(sel);
@@ -6985,30 +7053,14 @@ function pick(sel) { // select a record; stay on this tab unless the record is a
 
 /* ---------- drawing ---------- */
 let shown = "", stay = false, seen = null;
-/* What the drawn view depends on, apart from the selection. */
-const drawnFrom = () =>
-  [
-    S.ctx,
-    S.tab,
-    S.start,
-    S.focus,
-    S.who,
-    S.nall,
-    S.real,
-    S.br,
-    S.req,
-    S.one,
-    S.down,
-    S.unchecked,
-    S.tier,
-    S.code,
-    VIEWS[S.tab].mark === markCanvas ? "" : S.src,
-    ...S.open,
-    "/",
-    ...S.zz,
-    "/",
-    trial,
-  ].join();
+/* What the drawn view depends on: all that the page keeps, apart from the selection. */
+function drawnFrom() {
+  const { sel, depth, src, ...kept } = S;
+  return JSON.stringify(
+    [kept, trial, VIEWS[S.tab].fixed || src],
+    (_, value) => value instanceof Set ? [...value] : value,
+  );
+}
 function render() {
   const v = $("#view"), body = document.body.classList;
   body.toggle("empty", !S.sel);
@@ -7063,74 +7115,27 @@ function drawTabs() {
 }
 /* Bring a new selection into sight. */
 function bring() {
-  const mx = !!$("#view .mx");
-  const e = mx
-    ? $(".mx .pin") || $(".mx tbody th.hot") || $(".mx thead th.hot")
-    : $("#view .sel");
-  if (!e) return;
+  if (VIEWS[S.tab].bring) VIEWS[S.tab].bring();
+  else bringInto($("#view .sel"));
+}
+/* head is the height of a heading that covers the top of the view. */
+function bringInto(e, head = 0) {
+  if (!e || e.closest("thead")) return;
   const v = $("#view"),
     o = v.getBoundingClientRect(),
-    b = e.getBoundingClientRect(),
-    hd = $(".mx thead")?.getBoundingClientRect().height || 0;
-  if (e.closest("thead")) return;
-  if (b.top < o.top + hd) v.scrollTop -= o.top + hd - b.top + 20;
+    b = e.getBoundingClientRect();
+  if (b.top < o.top + head) v.scrollTop -= o.top + head - b.top + 20;
   else if (b.bottom > o.bottom) v.scrollTop += b.bottom - o.bottom + 24;
-  if (mx && e.tagName === "TD") {
-    const l = o.left + (innerWidth < 860 ? 190 : 264);
-    if (b.right > o.right) v.scrollLeft += b.right - o.right + 20;
-    else if (b.left < l) v.scrollLeft -= l - b.left;
-  }
 }
 
 /* ---------- the note beside the pointer ---------- */
 const tip = $("#tip");
 $("#view").addEventListener("mouseover", (e) => {
   const td = e.target.closest("td[data-pair]");
-  $$(".mx th.near").forEach((x) => x.classList.remove("near"));
-  if (!td) {
-    tip.hidden = true;
-    return;
-  }
-  const [d, f] = td.dataset.pair.split(">");
-  if (S.tab !== "design") {
-    const t = $(".mk", td);
-    if (!t) {
-      tip.hidden = true;
-      return;
-    }
-    tip.innerHTML = `${ref(d)} ${S.tab === "mpv" ? "realizes" : "answers"} ${
-      ref(f)
-    }`;
-    tip.hidden = false;
-    return place(td);
-  }
-  const w = written(d, f)[0],
-    u = above(d, f),
-    i = w || (u && written(u.d, u.f)[0]);
-  const A = R[d].alias || "", B = R[f].alias || "";
-  const own = controls(d, f), eff = w ? effect(d, f) : null;
-  tip.innerHTML = `<b><span class="t-dp">${esc(A)} ${esc(name(d))}</span> ${
-    own
-      ? "controls"
-      : trial === td.dataset.pair
-      ? "is set aside from"
-      : eff === "material"
-      ? "affects"
-      : eff === "none"
-      ? "does not affect"
-      : eff
-      ? "may affect"
-      : "and"
-  } <span class="t-fr">${esc(B)} ${esc(name(f))}</span></b><p>${
-    w
-      ? esc(w.mechanism || w.because || "")
-      : u
-      ? `Written one level up, for ${esc(R[u.d].alias || name(u.d))} and ${
-        esc(R[u.f].alias || name(u.f))
-      }: ${esc(i.mechanism || i.because)}`
-      : "Nothing is written about this pair."
-  }</p>`;
-  tip.hidden = false;
+  const note = td && VIEWS[S.tab].hint?.(td);
+  tip.hidden = !note;
+  if (!note) return;
+  tip.innerHTML = note;
   place(td);
 });
 function place(td) {
@@ -7151,6 +7156,13 @@ Object.assign(ACTIONS, {
   tab: (t) => go(t, null),
   show: (t) => go(t, S.sel),
   back: () => history.back(),
+  print: () => print(),
+  json: () =>
+    saveText(
+      D.design.label + "-assessment.json",
+      "application/json",
+      JSON.stringify(D, (key, value) => key === "type" ? undefined : value, 2),
+    ),
   goClear: () => go(S.tab, null),
   go(id, from) {
     if (from.closest("#hits")) {
@@ -7223,18 +7235,6 @@ q.addEventListener("keydown", (e) => {
 q.addEventListener("blur", () => setTimeout(() => hits.hidden = true, 150));
 
 /* ---------- keys ---------- */
-/* Arrow keys walk the matrix from the selected cell. */
-function stepCell(key) {
-  const v = visible(), [d, f] = parts(S.sel);
-  const i = v.dps.indexOf(d) + (key === "ArrowRight") - (key === "ArrowLeft");
-  const j = v.frs.findIndex((x) => x.id === f) + (key === "ArrowDown") -
-    (key === "ArrowUp");
-  if (!v.dps[i] || !v.frs[j]) return false;
-  S.sel = v.dps[i] + ">" + v.frs[j].id;
-  history.replaceState(history.state, "", addressOf("design", S.sel));
-  render();
-  return true;
-}
 addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
@@ -7252,9 +7252,7 @@ addEventListener("keydown", (e) => {
   else if (/^[1-4]$/.test(e.key)) openSection(SECTIONS[e.key - 1][0]);
   else if (e.key === "Escape" && S.src) toggleSource(false);
   else if (e.key === "Escape" && S.sel) go(S.tab, null);
-  else if (S.tab === "design" && parts(S.sel) && e.key.startsWith("Arrow")) {
-    if (stepCell(e.key)) e.preventDefault();
-  }
+  else if (VIEWS[S.tab].key?.(e.key)) e.preventDefault();
 });
 
 /* ---------- size ---------- */

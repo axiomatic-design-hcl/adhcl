@@ -165,17 +165,19 @@ const chips = (label, list) =>
       `<button ${attr} aria-pressed="${!!on}">${t}</button>`
     ).join("")
   }</div>`;
-const whoChips = () => {
-  const l = T.stakeholder.filter((s) =>
-    T.need.some((n) => n.stakeholder === s.id)
-  );
-  return l.length > 1
-    ? chips("Whose needs", [
-      ['data-who=""', !S.who, "Everyone"],
-      ...l.map((s) => [`data-who="${s.id}"`, S.who === s.id, esc(name(s.id))]),
-    ])
-    : "";
+const gapCard = (t) => `<p class="gapcard">${t}</p>`;
+
+/* What the page keeps while it is open. Each view adds its own part. */
+const S = {
+  ctx: D.nav.default_context,
+  tab: "overview",
+  sel: null,
+  depth: 0,
+  src: false,
+  br: null,
 };
+
+/* The branch filter, which every table with one row for each parameter shares. */
 const branchChips = () => {
   const l = ROOT.filter((d) => !isLeaf(d));
   return l.length
@@ -222,10 +224,22 @@ function saveText(file, type, content) {
 
 /* The registry. A view has a label, draw(), and, when it can show a new selection without
    being drawn again, mark(). has() tells whether the design has something to show in it.
+   The shell knows nothing else about a view, except for these optional members:
+     fixed             the drawing does not depend on the width that the spec panel leaves
+     enter(sel, kept)  the view opens; it returns what this step of the history must keep
+     reveal(sel)       opens what hides the selection
+     bring()           scrolls the selection into sight
+     key(key)          answers a key and tells whether it did
+     hint(td)          the note beside a matrix cell
+     asks(id)          tells whether the view already asks about the record
    ACTIONS answer a click on a control by its data attribute, CHANGES answer a select or an
    input by its ID, and RESIZE redraws the lines of a view. */
 const VIEWS = {}, ACTIONS = {}, CHANGES = {}, RESIZE = {};
 const view = (id, spec) => VIEWS[id] = spec;
+ACTIONS.br = (dp) => {
+  S.br = dp || null;
+  render();
+};
 
 /* A scenario counts only in its own context. When another context has more checks, say so. */
 const contextName = (key) =>

@@ -1,4 +1,17 @@
 /* Product: needs, what each need gets, and the decisions. */
+S.who = null;
+const whoChips = () => {
+  const l = T.stakeholder.filter((s) =>
+    T.need.some((n) => n.stakeholder === s.id)
+  );
+  return l.length > 1
+    ? chips("Whose needs", [
+      ['data-who=""', !S.who, "Everyone"],
+      ...l.map((s) => [`data-who="${s.id}"`, S.who === s.id, esc(name(s.id))]),
+    ])
+    : "";
+};
+
 view("needs", {
   label: "Need map",
   mark: drawChain,

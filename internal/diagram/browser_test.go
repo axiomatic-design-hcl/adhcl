@@ -339,6 +339,116 @@ func TestBrowserOpensInTheSystemColorScheme(t *testing.T) {
 	assertProbe(t, c, result)
 }
 
+// shellScripts are the scripts that the page keeps when every view is replaced.
+var shellScripts = []string{"data.js", "parts.js", "theme.js", "panel.js", "guide.js", "source.js"}
+
+// substituteViews are two views that share nothing with the views of the page but the contract
+// of the registry. They record what the shell hands to their hooks.
+const substituteViews = `
+const heard=window.__heard={reveal:"",key:"",hint:false};
+view("overview",{label:"First",draw(){$("#view").innerHTML="<p>first</p>";}});
+view("design",{label:"Second",
+ draw(){$("#view").innerHTML='<table><tbody><tr><td data-pair="'+S.sel+'">cell</td></tr></tbody></table>';},
+ reveal(sel){heard.reveal=sel;},
+ key(key){heard.key=key;return true;},
+ hint(){heard.hint=true;return "a note";}});
+`
+
+// shellProbe drives the page that holds the substitute views and posts what it saw.
+const shellProbe = `<script>(async()=>{
+const p=window.__probe,out={errors:p.errors};
+const $=(s)=>document.querySelector(s),press=(key)=>{const e=new KeyboardEvent("keydown",{key,bubbles:true,cancelable:true});document.body.dispatchEvent(e);return e.defaultPrevented;};
+try{
+ const model=JSON.parse($("#model-data").textContent),i=model.influences[0];
+ out.pair=i.from_dp+">"+i.to_fr;
+ out.first=$("#view").textContent;
+ const control=document.createElement("button");control.dataset.pair=out.pair;$("#view").after(control);control.click();
+ out.address=decodeURIComponent(location.hash);out.panel=!!$("#panel h2");
+ out.taken=press("ArrowRight");
+ $("td[data-pair]").dispatchEvent(new MouseEvent("mouseover",{bubbles:true}));
+ out.note=$("#tip").hidden?"":$("#tip").textContent;
+ $("#spec").click();out.source=document.body.classList.contains("src")&&!!$("#panel .cur");
+ press("Escape");out.closed=!document.body.classList.contains("src");
+ history.back();await new Promise((done)=>addEventListener("popstate",()=>setTimeout(done),{once:true}));
+ out.back=$("#view").textContent;
+ out.heard=window.__heard;
+}catch(e){p.errors.push("probe failed: "+e+" "+(e&&e.stack));}
+parent.postMessage(JSON.stringify(out),"*");})();</script>`
+
+type shellResult struct {
+	Errors                           []string
+	Pair, First, Address, Note, Back string
+	Panel, Taken, Source, Closed     bool
+	Heard                            struct {
+		Reveal, Key string
+		Hint        bool
+	}
+}
+
+// TestBrowserShellWorksWithOtherViews replaces every view of the page. The design states that
+// the views do not affect the shell, so the shell must reach them only through the registry.
+func TestBrowserShellWorksWithOtherViews(t *testing.T) {
+	browser := chromiumPath()
+	if browser == "" {
+		t.Skip("no Chromium on PATH: the browser shell test did not run")
+	}
+	// Given a page that joins the shell with two substitute views
+	payload, err := Build(browserCases()[0].runs(), unconditionalKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := Render(&out, payload); err != nil {
+		t.Fatal(err)
+	}
+	page := attach(t, out.String(), pageScript, joinWithSubstitutes(t))
+	page = attach(t, page, "<head>", "<head>"+collectorScript)
+	page = attach(t, page, "</body>", shellProbe+"</body>")
+
+	// When a browser selects a matrix pair, presses an arrow key, points at a cell, opens and closes the source panel, and goes back
+	var result shellResult
+	if err := json.Unmarshal(probeBody(t, browser, page, 1280), &result); err != nil {
+		t.Fatal(err)
+	}
+
+	// Then the shell works, and each event reaches the hook of the substitute view
+	for _, message := range result.Errors {
+		t.Errorf("page error: %s", message)
+	}
+	if want := "#design/" + result.Pair; result.Address != want || !result.Panel {
+		t.Errorf("selecting a pair: address %q, reading panel %t, want %q and the panel", result.Address, result.Panel, want)
+	}
+	if h := result.Heard; h.Reveal != result.Pair || h.Key != "ArrowRight" || !h.Hint || !result.Taken || result.Note != "a note" {
+		t.Errorf("hooks heard %+v, key taken %t, note %q, want the pair, the arrow key, and the note of the view", h, result.Taken, result.Note)
+	}
+	if !result.Source || !result.Closed {
+		t.Errorf("source panel opened on the selection = %t, closed by Escape = %t", result.Source, result.Closed)
+	}
+	if result.First != "first" || result.Back != "first" {
+		t.Errorf("first view = %q, after Back = %q, want the first substitute view", result.First, result.Back)
+	}
+}
+
+// joinWithSubstitutes joins the shell scripts with the substitute views in one function scope.
+func joinWithSubstitutes(t *testing.T) string {
+	t.Helper()
+	var joined strings.Builder
+	joined.WriteString("(() => {\n\"use strict\";\n")
+	for _, name := range append(slices.Clone(shellScripts), "", "shell.js") {
+		if name == "" {
+			joined.WriteString(substituteViews)
+			continue
+		}
+		text, err := scriptFiles.ReadFile("assets/js/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		joined.Write(text)
+	}
+	joined.WriteString("})();\n")
+	return joined.String()
+}
+
 func assertProbe(t *testing.T, c browserCase, result probeResult) {
 	t.Helper()
 	slices.Sort(result.Errors)
@@ -462,17 +572,17 @@ func withProbe(t *testing.T, payload Payload) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	content := out.String()
-	for _, edit := range [][2]string{
-		{"<head>", "<head>" + collectorScript},
-		{"</body>", fmt.Sprintf(probeScript, tabs) + "</body>"},
-	} {
-		if !strings.Contains(content, edit[0]) {
-			t.Fatalf("the page has no %s to attach the probe to", edit[0])
-		}
-		content = strings.Replace(content, edit[0], edit[1], 1)
+	page := attach(t, out.String(), "<head>", "<head>"+collectorScript)
+	return attach(t, page, "</body>", fmt.Sprintf(probeScript, tabs)+"</body>")
+}
+
+// attach replaces the first occurrence of a part of the page.
+func attach(t *testing.T, page, part, with string) string {
+	t.Helper()
+	if !strings.Contains(page, part) {
+		t.Fatalf("the page has no %.40q to replace", part)
 	}
-	return content
+	return strings.Replace(page, part, with, 1)
 }
 
 // serveProbe serves the page in a frame of the given width. The probe's result arrives on
@@ -499,8 +609,18 @@ func serveProbe(t *testing.T, page string, width int) (string, <-chan []byte) {
 	return server.URL + "/frame.html", results
 }
 
-// runProbe opens the page in a headless browser and waits for the probe's result.
+// runProbe opens the page in a headless browser and reads the probe's result.
 func runProbe(t *testing.T, browser, page string, width int, flags ...string) probeResult {
+	t.Helper()
+	var result probeResult
+	if err := json.Unmarshal(probeBody(t, browser, page, width, flags...), &result); err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+// probeBody opens the page in a headless browser and waits for what its probe posts.
+func probeBody(t *testing.T, browser, page string, width int, flags ...string) []byte {
 	t.Helper()
 	url, results := serveProbe(t, page, width)
 	ctx, stop := context.WithTimeout(context.Background(), 90*time.Second)
@@ -514,18 +634,14 @@ func runProbe(t *testing.T, browser, page string, width int, flags ...string) pr
 	}
 	exited := make(chan error, 1)
 	go func() { exited <- command.Wait() }()
-	var body []byte
 	select {
-	case body = <-results:
+	case body := <-results:
 		stop()
 		<-exited
+		return body
 	case err := <-exited:
 		stop()
 		t.Fatalf("the browser ended before the probe reported: %v", err)
+		return nil
 	}
-	var result probeResult
-	if err := json.Unmarshal(body, &result); err != nil {
-		t.Fatal(err)
-	}
-	return result
 }

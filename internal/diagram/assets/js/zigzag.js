@@ -1,4 +1,5 @@
 /* The zigzag: needs, requirements, parameters, and process variables, level by level. */
+S.zz = new Set(SCOPES.filter((p) => p && (SCOPES.length <= 4 || !homeOf(p))));
 function zzRows() {
   const o = [];
   (function walk(p, depth) {
@@ -47,6 +48,12 @@ function walkOf(sel) {
 view("zigzag", {
   label: "Zigzag",
   mark: drawZig,
+  reveal(sel) {
+    const type = R[sel]?.type;
+    if (type !== "fr" && type !== "dp") return;
+    let h = type === "dp" ? homeOf(sel) : parentDp(sel);
+    for (; h; h = homeOf(h)) S.zz.add(h);
+  },
   draw() {
     const rows = zzRows(), w = walkOf(S.sel);
     const PVS = T.pv.length || T.module.length;

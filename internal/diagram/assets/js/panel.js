@@ -123,7 +123,7 @@ const P = {
       m = modulesOf(r.id),
       pv = pvsOf(r.id);
     return `<h2>${esc(name(r.id))}</h2><p>${prose(r.responsibility)}</p>${
-      live(r.id) && !(S.tab === "whatif" && S.start === r.id)
+      live(r.id) && !VIEWS[S.tab].asks?.(r.id)
         ? `<button class="act" data-whatif="${r.id}">What if this changes?</button>`
         : ""
     }` +
@@ -267,7 +267,7 @@ const P = {
       is = D.influences.filter((i) => arr(i.holds_if).includes(r.id)),
       cs = T.context.filter((c) => arr(c.assumes).includes(r.id));
     return `<h2>${esc(r.statement)}</h2><p>${stat(r.status)}</p>${
-      S.tab === "whatif" && S.start === r.id
+      VIEWS[S.tab].asks?.(r.id)
         ? ""
         : `<button class="act" data-whatif="${r.id}">What if this is false?</button>`
     }` + sec(

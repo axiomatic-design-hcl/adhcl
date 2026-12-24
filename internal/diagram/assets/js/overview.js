@@ -297,13 +297,7 @@ function flags() {
     ? `adhcl also reports ${said}. ${tabLink("findings", "See the findings")}`
     : "adhcl reports no findings.";
 }
-ACTIONS.json = () =>
-  saveText(
-    D.design.label + "-assessment.json",
-    "application/json",
-    JSON.stringify(D, (key, value) => key === "type" ? undefined : value, 2),
-  );
-ACTIONS.print = () => print();
+
 $("#view").addEventListener("mouseover", (e) => {
   if (S.tab !== "overview") return;
   markOv(e.target.closest(".glance .card")?.dataset.go);

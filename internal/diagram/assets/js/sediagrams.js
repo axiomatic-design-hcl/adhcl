@@ -36,9 +36,9 @@ const about = (key) => {
   const [what, how, who] = ABOUT[key];
   return `<details class="abt"><summary>About this diagram</summary><dl><dt>What it shows</dt><dd>${what}</dd><dt>How to read it</dt><dd>${how}</dd><dt>Who uses it</dt><dd>${who}</dd></dl></details>`;
 };
-const gapCard = (t) => `<p class="gapcard">${t}</p>`;
 const alias = (id) => R[id].alias || "";
 const kindLine = (t, id) => t + (alias(id) ? " " + alias(id) : "");
+Object.assign(S, { req: null, one: null, down: false, unchecked: false });
 
 /* ---------- requirement diagram ---------- */
 const requirementFocus = () => {
@@ -177,6 +177,7 @@ function requirementDrawing(frs) {
 view("requirements", {
   label: "Requirement diagram",
   has: () => D.active_fr_ids.length,
+  fixed: true,
   mark: markCanvas,
   draw() {
     const list = requirementFocus();
@@ -281,6 +282,7 @@ ACTIONS.down = (on) => {
 view("measures", {
   label: "Measures",
   has: () => CRIT.length,
+  fixed: true,
   mark: markCanvas,
   draw() {
     const gaps = CRIT.length - checked(CRIT.map((c) => c.id));
@@ -354,6 +356,7 @@ function junctionDrawing() {
 view("junctions", {
   label: "Junctions",
   has: () => SCOPES.length && ROOT.length,
+  fixed: true,
   mark: markCanvas,
   draw() {
     const row = (p) => {

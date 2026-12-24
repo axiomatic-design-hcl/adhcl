@@ -31,30 +31,7 @@ const lastTab = {};
 const openSection = (section) =>
   go(lastTab[section] || tabsOf(section)[0], null);
 
-/* ---------- state ---------- */
-const S = {
-  ctx: D.nav.default_context,
-  tab: "overview",
-  sel: null,
-  depth: 0,
-  src: false,
-  file: null,
-  who: null,
-  br: null,
-  nall: false,
-  real: "pv",
-  focus: null,
-  open: new Set(),
-  zz: new Set(SCOPES.filter((p) => p && (SCOPES.length <= 4 || !homeOf(p)))),
-  start: null,
-  hover: null,
-  req: null,
-  one: null,
-  down: false,
-  unchecked: false,
-  tier: "design",
-  code: null,
-};
+/* The tabs that show a kind of record best. */
 const HOMES = {
   fr: ["zigzag", "design", "requirements"],
   dp: ["zigzag", "design"],
@@ -79,29 +56,25 @@ const parts = (sel) => sel && sel.includes(">") ? sel.split(">") : null;
 const addressOf = (tab, sel) =>
   "#" + tab + (sel ? "/" + sel : "") +
   (S.ctx === D.nav.default_context ? "" : "?" + S.ctx);
-function go(tab, sel, push = true) {
+function go(tab, sel, push = true, kept = null) {
   if (!hasTab(tab)) tab = "overview";
   const address = addressOf(tab, sel);
   if (push && location.hash !== address) {
     S.depth++;
-    history.pushState({ n: S.depth, start: S.start }, "", address);
+    history.pushState({ n: S.depth }, "", address);
   }
   S.tab = tab;
   S.sel = sel || null;
-  if (tab === "whatif") {
-    const t = R[sel]?.type;
-    if ((t === "dp" && live(sel)) || t === "assumption") S.start = sel;
-    history.replaceState({ n: S.depth, start: S.start }, "");
-  }
-  reveal(sel);
+  const keep = VIEWS[tab].enter?.(S.sel, kept);
+  if (keep) history.replaceState({ n: S.depth, kept: keep }, "");
+  if (S.sel) VIEWS[tab].reveal?.(S.sel);
   render();
 }
 addEventListener("popstate", () => {
   S.depth = history.state?.n || 0;
-  S.start = history.state?.start || S.start;
-  readAddress();
+  readAddress(history.state?.kept);
 });
-function readAddress() {
+function readAddress(kept) {
   let address = location.hash.slice(1);
   try {
     address = decodeURIComponent(address);
@@ -112,7 +85,7 @@ function readAddress() {
   const [tab, ...rest] = place.split("/");
   const sel = rest.join("/"), p = parts(sel);
   setContext(D.snapshots[context] ? context : D.nav.default_context);
-  go(tab, R[sel] || (p && R[p[0]] && R[p[1]]) ? sel : null, false);
+  go(tab, R[sel] || (p && R[p[0]] && R[p[1]]) ? sel : null, false, kept);
 }
 function setContext(key) {
   if (key === S.ctx) return;
@@ -124,37 +97,6 @@ CHANGES.ctx = ACTIONS.ctx = (key) => {
   history.replaceState(history.state, "", addressOf(S.tab, S.sel));
   redrawInPlace();
 };
-function reveal(sel) {
-  if (!sel) return;
-  if (S.tab === "zigzag") {
-    const x = R[sel];
-    if (x?.type === "fr" || x?.type === "dp") {
-      for (
-        let h = x.type === "dp" ? homeOf(sel) : parentDp(sel);
-        h;
-        h = homeOf(h)
-      ) S.zz.add(h);
-    }
-    return;
-  }
-  if (S.tab !== "design") return;
-  const p = parts(sel);
-  const ids = p || [sel];
-  const t = ids.map((i) => R[i]?.type);
-  if (!t.every((x) => x === "fr" || x === "dp")) return;
-  const v = visible(),
-    ok = (i) =>
-      R[i].type === "dp" ? v.dps.includes(i) : v.frs.some((x) => x.id === i);
-  if (ids.every(ok)) return;
-  const homes = ids.map((i) => R[i].type === "dp" ? homeOf(i) : parentDp(i));
-  if (homes.every((h) => h === homes[0])) {
-    S.focus = homes[0];
-    S.open.clear();
-    return;
-  }
-  S.focus = null;
-  for (const h of homes) for (let x = h; x; x = homeOf(x)) S.open.add(x);
-}
 function pick(sel) { // select a record; stay on this tab unless the record is a matrix pair
   let t = S.tab;
   const p = parts(sel);
@@ -165,30 +107,14 @@ function pick(sel) { // select a record; stay on this tab unless the record is a
 
 /* ---------- drawing ---------- */
 let shown = "", stay = false, seen = null;
-/* What the drawn view depends on, apart from the selection. */
-const drawnFrom = () =>
-  [
-    S.ctx,
-    S.tab,
-    S.start,
-    S.focus,
-    S.who,
-    S.nall,
-    S.real,
-    S.br,
-    S.req,
-    S.one,
-    S.down,
-    S.unchecked,
-    S.tier,
-    S.code,
-    VIEWS[S.tab].mark === markCanvas ? "" : S.src,
-    ...S.open,
-    "/",
-    ...S.zz,
-    "/",
-    trial,
-  ].join();
+/* What the drawn view depends on: all that the page keeps, apart from the selection. */
+function drawnFrom() {
+  const { sel, depth, src, ...kept } = S;
+  return JSON.stringify(
+    [kept, trial, VIEWS[S.tab].fixed || src],
+    (_, value) => value instanceof Set ? [...value] : value,
+  );
+}
 function render() {
   const v = $("#view"), body = document.body.classList;
   body.toggle("empty", !S.sel);
@@ -243,74 +169,27 @@ function drawTabs() {
 }
 /* Bring a new selection into sight. */
 function bring() {
-  const mx = !!$("#view .mx");
-  const e = mx
-    ? $(".mx .pin") || $(".mx tbody th.hot") || $(".mx thead th.hot")
-    : $("#view .sel");
-  if (!e) return;
+  if (VIEWS[S.tab].bring) VIEWS[S.tab].bring();
+  else bringInto($("#view .sel"));
+}
+/* head is the height of a heading that covers the top of the view. */
+function bringInto(e, head = 0) {
+  if (!e || e.closest("thead")) return;
   const v = $("#view"),
     o = v.getBoundingClientRect(),
-    b = e.getBoundingClientRect(),
-    hd = $(".mx thead")?.getBoundingClientRect().height || 0;
-  if (e.closest("thead")) return;
-  if (b.top < o.top + hd) v.scrollTop -= o.top + hd - b.top + 20;
+    b = e.getBoundingClientRect();
+  if (b.top < o.top + head) v.scrollTop -= o.top + head - b.top + 20;
   else if (b.bottom > o.bottom) v.scrollTop += b.bottom - o.bottom + 24;
-  if (mx && e.tagName === "TD") {
-    const l = o.left + (innerWidth < 860 ? 190 : 264);
-    if (b.right > o.right) v.scrollLeft += b.right - o.right + 20;
-    else if (b.left < l) v.scrollLeft -= l - b.left;
-  }
 }
 
 /* ---------- the note beside the pointer ---------- */
 const tip = $("#tip");
 $("#view").addEventListener("mouseover", (e) => {
   const td = e.target.closest("td[data-pair]");
-  $$(".mx th.near").forEach((x) => x.classList.remove("near"));
-  if (!td) {
-    tip.hidden = true;
-    return;
-  }
-  const [d, f] = td.dataset.pair.split(">");
-  if (S.tab !== "design") {
-    const t = $(".mk", td);
-    if (!t) {
-      tip.hidden = true;
-      return;
-    }
-    tip.innerHTML = `${ref(d)} ${S.tab === "mpv" ? "realizes" : "answers"} ${
-      ref(f)
-    }`;
-    tip.hidden = false;
-    return place(td);
-  }
-  const w = written(d, f)[0],
-    u = above(d, f),
-    i = w || (u && written(u.d, u.f)[0]);
-  const A = R[d].alias || "", B = R[f].alias || "";
-  const own = controls(d, f), eff = w ? effect(d, f) : null;
-  tip.innerHTML = `<b><span class="t-dp">${esc(A)} ${esc(name(d))}</span> ${
-    own
-      ? "controls"
-      : trial === td.dataset.pair
-      ? "is set aside from"
-      : eff === "material"
-      ? "affects"
-      : eff === "none"
-      ? "does not affect"
-      : eff
-      ? "may affect"
-      : "and"
-  } <span class="t-fr">${esc(B)} ${esc(name(f))}</span></b><p>${
-    w
-      ? esc(w.mechanism || w.because || "")
-      : u
-      ? `Written one level up, for ${esc(R[u.d].alias || name(u.d))} and ${
-        esc(R[u.f].alias || name(u.f))
-      }: ${esc(i.mechanism || i.because)}`
-      : "Nothing is written about this pair."
-  }</p>`;
-  tip.hidden = false;
+  const note = td && VIEWS[S.tab].hint?.(td);
+  tip.hidden = !note;
+  if (!note) return;
+  tip.innerHTML = note;
   place(td);
 });
 function place(td) {
@@ -331,6 +210,13 @@ Object.assign(ACTIONS, {
   tab: (t) => go(t, null),
   show: (t) => go(t, S.sel),
   back: () => history.back(),
+  print: () => print(),
+  json: () =>
+    saveText(
+      D.design.label + "-assessment.json",
+      "application/json",
+      JSON.stringify(D, (key, value) => key === "type" ? undefined : value, 2),
+    ),
   goClear: () => go(S.tab, null),
   go(id, from) {
     if (from.closest("#hits")) {
@@ -403,18 +289,6 @@ q.addEventListener("keydown", (e) => {
 q.addEventListener("blur", () => setTimeout(() => hits.hidden = true, 150));
 
 /* ---------- keys ---------- */
-/* Arrow keys walk the matrix from the selected cell. */
-function stepCell(key) {
-  const v = visible(), [d, f] = parts(S.sel);
-  const i = v.dps.indexOf(d) + (key === "ArrowRight") - (key === "ArrowLeft");
-  const j = v.frs.findIndex((x) => x.id === f) + (key === "ArrowDown") -
-    (key === "ArrowUp");
-  if (!v.dps[i] || !v.frs[j]) return false;
-  S.sel = v.dps[i] + ">" + v.frs[j].id;
-  history.replaceState(history.state, "", addressOf("design", S.sel));
-  render();
-  return true;
-}
 addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
@@ -432,9 +306,7 @@ addEventListener("keydown", (e) => {
   else if (/^[1-4]$/.test(e.key)) openSection(SECTIONS[e.key - 1][0]);
   else if (e.key === "Escape" && S.src) toggleSource(false);
   else if (e.key === "Escape" && S.sel) go(S.tab, null);
-  else if (S.tab === "design" && parts(S.sel) && e.key.startsWith("Arrow")) {
-    if (stepCell(e.key)) e.preventDefault();
-  }
+  else if (VIEWS[S.tab].key?.(e.key)) e.preventDefault();
 });
 
 /* ---------- size ---------- */

@@ -106,7 +106,3 @@ function traceCsv() {
 }
 ACTIONS.csv = () =>
   saveText("traceability.csv", "text/csv;charset=utf-8", traceCsv());
-ACTIONS.br = (dp) => {
-  S.br = dp || null;
-  render();
-};

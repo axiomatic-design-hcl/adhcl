@@ -1,4 +1,5 @@
 /* Engineering: build order, what if, and scenarios. */
+S.start = null;
 view("build", {
   label: "Build order",
   has: () => LIVE.length,
@@ -143,6 +144,13 @@ view("whatif", {
   label: "What if",
   has: () => LIVE.length,
   mark: () => drawRipple(),
+  enter(sel, kept) {
+    const type = R[sel]?.type;
+    if ((type === "dp" && live(sel)) || type === "assumption") S.start = sel;
+    else if (kept) S.start = kept;
+    return S.start;
+  },
+  asks: (id) => S.start === id,
   draw() {
     const load = (a) => {
         const x = ripple(a);
@@ -454,10 +462,11 @@ view("scenarios", {
   },
 });
 
+let hovered = null;
 $("#view").addEventListener("mouseover", (e) => {
   if (S.tab !== "whatif") return;
   const at = e.target.closest(".rip .card")?.dataset.go;
-  if (at === S.hover) return;
-  S.hover = at;
+  if (at === hovered) return;
+  hovered = at;
   drawRipple(at && at !== S.start ? at : null);
 });
