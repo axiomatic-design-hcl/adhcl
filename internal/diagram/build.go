@@ -121,7 +121,10 @@ func Build(runs []Run, active string) (Payload, error) {
 	b := newBuilder(res)
 	snapshots, contexts := b.snapshots(runs)
 	leafFRs, leafDPs := assessment.LeafFRs(res.Snapshot), assessment.LeafDPs(res.Snapshot)
+	texts := b.sourceTexts()
 	payload := Payload{
+		Language:     string(model.LanguageCore1),
+		Fingerprint:  fingerprint(texts),
 		Files:        b.files(),
 		Design:       b.design(),
 		Sources:      b.sources(),
@@ -144,9 +147,11 @@ func Build(runs []Run, active string) (Payload, error) {
 		Flows:        b.flows(),
 		Scenarios:    b.scenarios(),
 		PVs:          b.pvs(),
+		Cells:        b.cells(),
+		Expects:      b.expects(),
 		Snapshots:    snapshots,
 		Guide:        newGuide(),
-		SourceTexts:  b.sourceTexts(),
+		SourceTexts:  texts,
 	}
 	payload.Influences, payload.InactiveInfluences = b.influences()
 	payload.Nav = b.nav(active, snapshots, contexts, payload.LeafFRIDs)

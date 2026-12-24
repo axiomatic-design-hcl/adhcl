@@ -266,11 +266,11 @@ module "payload_embedding" {
   alias             = "M3.4.1"
   within            = module.diagram_renderer
   realizes          = [dp.payload_embedder]
-  inputs            = ["Finished payload value, tool version, embedded workbench.html.tmpl, workbench.css, workbench.js, and target io.Writer."]
+  inputs            = ["Finished payload value, tool version, embedded workbench.html.tmpl, workbench.css, the client scripts of assets/js, and target io.Writer."]
   outputs           = ["One self-contained HTML document byte stream with the escaped JSON payload element."]
   owns_state        = [state.embedded_payload_document, state.rendered_html_bytes]
   dependencies      = [module.version_cmd, module.records_projection, module.context_snapshots, module.navigation_guide]
-  invariants        = ["The JSON element escapes <, >, &, U+2028, and U+2029 so no model string can end the element.", "Output contains zero external network links, fonts, or timestamps, yielding identical bytes for identical payloads.", "The document carries a noscript notice and the generator meta tag with the tool version."]
+  invariants        = ["The JSON element escapes <, >, &, U+2028, and U+2029 so no model string can end the element.", "Output loads nothing from outside itself, its only outside addresses are the fixed reading links of the guide, and it holds no timestamps, yielding identical bytes for identical payloads.", "The document carries a noscript notice and the generator meta tag with the tool version."]
   failure_behavior  = "Return the encoding or writer error to the caller so partial HTML is never delivered."
   acceptance_checks = [fr.embed_workbench_payload.criterion.deterministic_escaped_payload_document, fr.render_diagram_html.criterion.self_contained_escaped_accessible_page, scenario.d3_diagram_byte_determinism, scenario.d9_diagram_xss_escaping]
   cites             = [source.diagram_plan, source.workbench_plan]
@@ -281,10 +281,10 @@ module "workbench_shell" {
   within            = module.diagram_renderer
   realizes          = [dp.workbench_shell]
   inputs            = ["Parsed embedded payload, navigation presets, and keyboard and pointer events."]
-  outputs           = ["Rail, hash route, palette results, inspector drawer with back stack, guide modal, context switcher, assessed-JSON export, and print layout."]
+  outputs           = ["Section and tab bars, hash route with history, search results, reading panel, guide dialog, context switcher, assessed-JSON export, and print layout."]
   owns_state        = [state.workbench_shell_state]
   dependencies      = [module.payload_embedding, module.navigation_guide]
-  invariants        = ["The rail and number shortcuts are built from a view registry; the shell never reads view internals.", "The hash route restores view, context, and inspector target.", "The shell indexes and filters payload facts and derives no design fact."]
+  invariants        = ["The section and tab bars and the number shortcuts are built from a view registry; the shell never reads view internals.", "The hash route restores the tab and the selection.", "The shell indexes and filters payload facts and derives no design fact."]
   failure_behavior  = "Show an in-page error notice and keep the last good view when the payload is missing or malformed."
   acceptance_checks = [fr.render_workbench_shell.criterion.keyboard_navigable_shell, scenario.w1_workbench_keyboard_and_routing, scenario.se_browser_reflow_and_contrast]
   cites             = source.workbench_plan
@@ -295,12 +295,12 @@ module "workbench_views" {
   within            = module.diagram_renderer
   realizes          = [dp.workbench_views]
   inputs            = ["Active context snapshot, payload records, navigation presets, and shell services."]
-  outputs           = ["Overview, Domain Board, Requirements Tree, Design Matrix, Decisions, and Risks and Findings views."]
+  outputs           = ["Overview, need map, what each need gets, decisions, build order, what-if, scenarios, findings, the matrices needs to FRs, FRs to DPs, and DPs to PVs, and premises."]
   owns_state        = [state.workbench_view_state]
   dependencies      = [module.payload_embedding, module.workbench_shell, module.navigation_guide]
-  invariants        = ["Every filter option comes from the navigation presets.", "Unknown cells display ? and never 0.", "Counts and classifications shown equal the payload values."]
-  failure_behavior  = "Render a gap card for a view whose source records are absent without raising an error."
-  acceptance_checks = [fr.render_workbench_views.criterion.six_payload_faithful_views, scenario.d1_diagram_stdout_and_workbench, scenario.w2_matrix_unknown_cells_preserved]
+  invariants        = ["Every filter option comes from the records or the navigation presets.", "An unknown effect is marked unknown and an unwritten pair stays empty; neither is shown as no effect.", "Classifications, orders, stages, trials, and verified criteria equal the payload values."]
+  failure_behavior  = "Offer no tab for a view whose source records are absent, and name each absent record kind in the overview."
+  acceptance_checks = [fr.render_workbench_views.criterion.payload_faithful_views, scenario.d1_diagram_stdout_and_workbench, scenario.w2_matrix_unknown_cells_preserved]
   cites             = source.workbench_plan
 }
 
@@ -308,11 +308,11 @@ module "source_panel" {
   alias             = "M3.4.5"
   within            = module.diagram_renderer
   realizes          = [dp.source_panel]
-  inputs            = ["Payload source texts, record file and line ranges on source controls, and keyboard and pointer events."]
-  outputs           = ["A right slide-out panel with the numbered text of one core file, the record's lines highlighted and scrolled into view, and a file picker."]
+  inputs            = ["Payload source texts, the selected record with its file and line range, and keyboard and pointer events."]
+  outputs           = ["A panel beside the view with the numbered text of one core file, the selected record's lines highlighted and scrolled into view, names that lead to their records, and a file picker."]
   owns_state        = [state.source_panel_state]
   dependencies      = [module.payload_embedding, module.workbench_shell, module.records_projection, module.source_texts]
-  invariants        = ["Source text reaches the page only through text nodes, never as markup.", "The highlighted lines are exactly the start to end lines of the record.", "Escape closes the panel before any other surface and focus returns to the opener."]
+  invariants        = ["Every character of source text passes the one HTML escaping function before it reaches the page.", "The highlighted lines are exactly the start to end lines of the record.", "Escape closes the panel before it clears the selection."]
   failure_behavior  = "Show a notice in the panel when the payload has no text for the requested file, and keep the rest of the page working."
   acceptance_checks = [fr.show_record_source.criterion.record_source_panel, scenario.w4_record_source_panel]
   cites             = source.workbench_source_and_theme
@@ -323,7 +323,7 @@ module "color_theme" {
   within            = module.diagram_renderer
   realizes          = [dp.color_theme_switcher]
   inputs            = ["The saved theme choice in browser storage, the prefers-color-scheme media query, and pointer and keyboard activation of the theme switch."]
-  outputs           = ["The data-theme attribute on the document root, the light or dark token values, the aria-pressed state of the switch, and resolved token colors for SVG drawings."]
+  outputs           = ["The data-theme attribute on the document root, the light or dark token values, the aria-pressed state of the switch, and resolved token colors for canvas drawings."]
   owns_state        = [state.color_theme_state]
   dependencies      = [module.payload_embedding, module.workbench_shell]
   invariants        = ["Both themes define the same tokens, and every text and background token pair that the page uses meets 4.5:1 contrast in each.", "No color literal exists outside the two token sets.", "Printing uses the light tokens."]
@@ -369,10 +369,10 @@ module "se_canvas" {
   within            = module.systems_subsystem
   realizes          = [dp.se_canvas_controller]
   inputs            = ["Drawing specifications from the six builders, the text catalog, layout bounds, and shell services."]
-  outputs           = ["Segmented tab strip, pan and zoom viewport, fit-to-view, gap cards, and PNG export."]
+  outputs           = ["One tab with its explanation per diagram, pan and zoom viewport, fit-to-view, gap cards, and PNG export."]
   owns_state        = [state.se_canvas_state]
   dependencies      = [module.workbench_shell, module.se_text, module.se_layouts, module.se_d4_requirement, module.se_d5_decomposition, module.se_d6_rtm, module.se_d9_module_structure, module.se_d13_measures_tree, module.se_d14_junction]
-  invariants        = ["Exactly six segmented tabs are offered, each reachable by keyboard.", "Pan, zoom, and fit-to-view are available by pointer and keyboard.", "Export makes no network request and draws only what is visible on the canvas."]
+  invariants        = ["Each diagram has at most one tab, reachable by keyboard.", "Pan, zoom, and fit-to-view are available by pointer and keyboard.", "Export makes no network request and draws only what is visible on the canvas."]
   failure_behavior  = "Show a gap card for a diagram whose builder reports no data and keep the other tabs usable."
   acceptance_checks = [fr.se_diagram_canvas.criterion.usable_diagram_canvas, scenario.se_canvas_navigation_and_export]
   cites             = source.workbench_plan
@@ -400,11 +400,11 @@ module "se_d5_decomposition" {
   alias             = "M_D5"
   within            = module.se_builders_subsystem
   realizes          = [dp.se_d5_decomposition_builder]
-  inputs            = ["Payload hierarchy numbers, active and inactive DP sets, snapshot scope classifications, and the tree layout."]
-  outputs           = ["Mirrored FR/DP zigzag tree drawing specification."]
+  inputs            = ["Payload needs, FRs, DPs, PVs, and modules, the snapshot order of each scope, and the selection."]
+  outputs           = ["Zigzag rows of the opened levels, their arrows, and the walk from a need to the selected part."]
   owns_state        = [state.se_d5_view]
-  dependencies      = [module.payload_embedding, module.records_projection, module.context_snapshots, module.se_layouts]
-  invariants        = ["Hierarchy numbers shown are the Go-derived numbers of the payload.", "Inactive DPs appear dashed with no child FRs."]
+  dependencies      = [module.payload_embedding, module.workbench_shell, module.records_projection, module.context_snapshots]
+  invariants        = ["Each FR stands beside the DP that controls it, in the snapshot order of its scope.", "An FR without a DP is named as a gap."]
   failure_behavior  = "Return an empty drawing when no FR hierarchy exists."
   acceptance_checks = [fr.se_d5_decomposition_tree.criterion.d5_mirrored_zigzag_tree, scenario.se_d5_d9_d13_trees]
   cites             = [source.systems_plan, source.workbench_plan]
@@ -415,10 +415,10 @@ module "se_d6_rtm" {
   within            = module.se_builders_subsystem
   realizes          = [dp.se_d6_rtm_builder]
   inputs            = ["Payload FRs, criteria, effective needs, stakeholders, leaf realizations, scenarios, and snapshot verified criteria and evidence."]
-  outputs           = ["Traceability rows (one per criterion plus criterion-less FRs), full-chain count, and the CSV export of the rows."]
+  outputs           = ["One table row per active DP, the criterion-level CSV rows, and the counts of parts without a place in the code."]
   owns_state        = [state.se_d6_view]
-  dependencies      = [module.payload_embedding, module.records_projection, module.context_snapshots]
-  invariants        = ["Every active criterion and every criterion-less FR receives a row.", "Unlinked evidence displays No recorded result and never implies a test pass.", "The CSV export contains exactly the displayed rows."]
+  dependencies      = [module.payload_embedding, module.workbench_shell, module.records_projection, module.context_snapshots]
+  invariants        = ["Every active DP receives a row, and every criterion and criterion-less FR of the shown branch receives a CSV row.", "A missing link displays Not written, and a check never implies a test pass."]
   failure_behavior  = "Return empty rows when no active FRs exist."
   acceptance_checks = [fr.se_d6_rtm.criterion.d6_criterion_traceability, scenario.se_d6_rtm_table]
   cites             = [source.systems_plan, source.workbench_plan]
@@ -428,12 +428,12 @@ module "se_d9_module_structure" {
   alias             = "M_D9"
   within            = module.se_builders_subsystem
   realizes          = [dp.se_d9_module_structure_builder]
-  inputs            = ["Payload module records with contains/within links and contract fields, and the tree layout."]
-  outputs           = ["Containment tree drawing specification with contract compartments."]
+  inputs            = ["Payload module records with contains, within, and dependency links, payload flows, and the selection."]
+  outputs           = ["Containment boxes, dependency arrows, and numbered flow steps."]
   owns_state        = [state.se_d9_view]
-  dependencies      = [module.payload_embedding, module.records_projection, module.se_layouts]
-  invariants        = ["Every composition edge matches an authored contains/within relation.", "No connector lines are inferred from free-text inputs or outputs."]
-  failure_behavior  = "Render Not in source inside missing compartments and return an empty drawing when no modules exist."
+  dependencies      = [module.payload_embedding, module.workbench_shell, module.records_projection]
+  invariants        = ["Every box matches an authored contains or within relation and every arrow an authored dependency.", "No connector lines are inferred from free-text inputs or outputs."]
+  failure_behavior  = "Offer no tab when the model has no modules."
   acceptance_checks = [fr.se_d9_module_structure.criterion.d9_exact_module_containment, scenario.se_d5_d9_d13_trees]
   cites             = [source.systems_plan, source.workbench_plan]
 }
@@ -460,7 +460,7 @@ module "se_d14_junction" {
   outputs           = ["S/C/F/? scope composition drawing specification and junction table rows."]
   owns_state        = [state.se_d14_view]
   dependencies      = [module.payload_embedding, module.records_projection, module.context_snapshots, module.se_layouts]
-  invariants        = ["Junction kinds are displayed exactly as delivered in the snapshot and never derived in the client.", "Unresolved scopes link to their matrix in the Design Matrix view."]
+  invariants        = ["Junction kinds are displayed exactly as delivered in the snapshot and never derived in the client.", "Unresolved scopes link to their matrix in the FRs to DPs view."]
   failure_behavior  = "Return an empty drawing when no assessed scopes exist."
   acceptance_checks = [fr.se_d14_module_junction.criterion.d14_classification_derived_junctions, scenario.se_d4_d14_graphs]
   cites             = [source.systems_plan, source.workbench_plan]
@@ -526,7 +526,7 @@ flow "diagram_command" {
 flow "workbench_session" {
   owner  = module.diagram_renderer
   input  = "A delivered workbench page opened in a browser with JavaScript enabled."
-  output = "Interactive overview, board, tree, matrix, decisions, risks, six SE diagrams, and the source panel in the light or the dark theme, rendered from the embedded payload without network requests."
+  output = "Interactive overview, the Product, Engineering, and Axiomatic Design sections with six SE diagrams, and the source panel in the light or the dark theme, rendered from the embedded payload without network requests."
   steps = [
     module.color_theme,
     module.workbench_shell,

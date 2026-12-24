@@ -15,12 +15,12 @@ state "se_text_table" {
 }
 
 state "se_layout_primitives" {
-  description = "Pure integer-coordinate tree layout and laned box-and-edge graph layout primitives shared by the SE diagram builders in the client script."
+  description = "Pure integer-coordinate tree layout and laned box-and-edge graph layout primitives shared by the D4, D13, and D14 builders in the client script."
   cites       = [source.systems_plan, source.workbench_plan]
 }
 
 state "se_canvas_state" {
-  description = "Active SE diagram tab, pan and zoom transform, fit-to-view state, and PNG export of the shared diagram canvas."
+  description = "Pan and zoom transform, fit-to-view state, and PNG export of the shared canvas that shows the active box-and-edge drawing."
   cites       = source.workbench_plan
 }
 
@@ -30,17 +30,17 @@ state "se_d4_view" {
 }
 
 state "se_d5_view" {
-  description = "D5 Functional Decomposition Tree mirrored FR/DP zigzag drawing specification with scope classification badges and inactive DPs."
+  description = "D5 Functional Decomposition Tree as the FR/DP zigzag from needs to process variables: the opened levels and the walk from a need to the selected part."
   cites       = [source.systems_plan, source.workbench_plan]
 }
 
 state "se_d6_view" {
-  description = "D6 Requirements Traceability Matrix (RTM) criterion-level traceability rows, full-chain counts, and the CSV export rows."
+  description = "D6 Requirements Traceability Matrix (RTM) rows from requirement to code and check, the branch filter, and the CSV export rows."
   cites       = [source.systems_plan, source.workbench_plan]
 }
 
 state "se_d9_view" {
-  description = "D9 Module Structure Diagram containment tree drawing specification with contract compartments."
+  description = "D9 Module Structure Diagram drawing specification: containment boxes, declared dependency arrows, and the steps of one selected flow."
   cites       = [source.systems_plan, source.workbench_plan]
 }
 
@@ -125,13 +125,13 @@ fr "se_diagram_canvas" {
   alias      = "FR3.4.4.4"
   parent     = dp.systems_diagrams_subsystem
   need       = [need.systems_engineering_views]
-  statement  = "Present the six diagrams through segmented tabs and one shared canvas with pan, zoom, fit-to-view, keyboard operation, and PNG export, showing a gap card for a diagram without source data."
+  statement  = "Give each of the six diagrams its own tab with its explanation, and present the box-and-edge drawings (D4, D13, and D14) on one shared canvas with pan, zoom, fit-to-view, keyboard operation, and PNG export, showing a gap card for a diagram without source data."
   bounded_by = [constraint.self_contained_accessible_html]
-  cites      = [source.systems_plan, source.workbench_plan]
+  cites      = [source.systems_plan, source.workbench_plan, source.reader_sections]
 
   criterion "usable_diagram_canvas" {
-    statement      = "The SE view lists exactly six segmented tabs; the canvas pans and zooms by pointer and by keyboard, fits the drawing to the viewport, exports the visible drawing as a PNG with no network request, and shows one gap card per diagram that lacks source data."
-    metric         = "count of segmented SE diagram tabs reachable by keyboard with pan, zoom, fit-to-view, and PNG export working"
+    statement      = "Each of the six diagrams is one tab reachable by keyboard; the canvas pans and zooms by pointer and by keyboard, fits the drawing to the viewport, and exports the visible drawing as a PNG with no network request; a diagram that lacks source data shows one gap card or offers no tab."
+    metric         = "count of SE diagram tabs reachable by keyboard, with pan, zoom, fit-to-view, and PNG export working on every canvas drawing"
     op             = "=="
     value          = 6
     unit           = "tabs"
@@ -173,7 +173,7 @@ dp "se_diagram_builders" {
 dp "se_canvas_controller" {
   alias          = "DP3.4.4.4"
   controls       = [fr.se_diagram_canvas]
-  responsibility = "Own the segmented SE tab strip, the shared pan/zoom canvas viewport, fit-to-view, keyboard equivalents, gap cards, and PNG export of the drawing specifications built by the diagram builders."
+  responsibility = "Own the tab registration and explanation block of the six diagrams, the shared pan/zoom canvas viewport, fit-to-view, keyboard equivalents, gap cards, and PNG export of the drawing specifications built by the diagram builders."
   decision       = "selected"
   owns_state     = [state.se_canvas_state]
   reads_state    = [state.se_text_table, state.se_layout_primitives, state.se_d4_view, state.se_d5_view, state.se_d6_view, state.se_d9_view, state.se_d13_view, state.se_d14_view]
@@ -185,7 +185,7 @@ pv "pv_se_text_catalog" {
   alias    = "PV3.4.4.1"
   realizes = [dp.se_text_catalog]
   kind     = "js_file"
-  address  = "internal/diagram/assets/workbench.js (SE diagram explanation catalog)"
+  address  = "internal/diagram/assets/js/sediagrams.js:ABOUT"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -193,7 +193,7 @@ pv "pv_se_layout_engines" {
   alias    = "PV3.4.4.2"
   realizes = [dp.se_layout_engines]
   kind     = "js_file"
-  address  = "internal/diagram/assets/workbench.js:layoutTree (tree and laned graph layout helpers)"
+  address  = "internal/diagram/assets/js/canvas.js:layoutTree,layoutLanes"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -201,7 +201,7 @@ pv "pv_se_canvas_controller" {
   alias    = "PV3.4.4.4"
   realizes = [dp.se_canvas_controller]
   kind     = "js_file"
-  address  = "internal/diagram/assets/workbench.js:renderSeDiagrams,wrapInteractiveCanvas,wireCanvasViewport,fitCanvas,exportCanvasPng"
+  address  = "internal/diagram/assets/js/canvas.js:canvasView,wireCanvas,fitCanvas,exportPng"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -242,7 +242,7 @@ influence {
   from             = [dp.se_canvas_controller]
   to               = fr.se_diagram_canvas
   effect           = "material"
-  mechanism        = "The canvas controller directly governs the segmented tabs, pan and zoom, fit-to-view, keyboard operation, gap cards, and PNG export."
+  mechanism        = "The canvas controller directly governs the diagram tabs, their explanation blocks, pan and zoom, fit-to-view, keyboard operation, gap cards, and PNG export."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.workbench_plan
@@ -252,7 +252,7 @@ influence {
   from             = [dp.se_layout_engines]
   to               = fr.se_diagram_views
   effect           = "material"
-  mechanism        = "The graph and tree diagram builders (D4, D5, D9, D13, D14) rely on the layout functions to position boxes and route edges."
+  mechanism        = "The graph and tree diagram builders (D4, D13, and D14) rely on the layout functions to position boxes and route edges; D5, D6, and D9 place their own rows and boxes."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.systems_plan
@@ -262,7 +262,7 @@ influence {
   from             = [dp.se_text_catalog]
   to               = fr.se_diagram_canvas
   effect           = "material"
-  mechanism        = "The canvas shows each diagram's What, How, and Who text and the glossary beside the drawing."
+  mechanism        = "Each diagram tab shows the diagram's What, How, and Who text above the drawing."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = source.workbench_plan
@@ -356,12 +356,12 @@ fr "se_d5_decomposition_tree" {
   alias     = "FR_D5"
   parent    = dp.se_diagram_builders
   need      = [need.systems_engineering_views]
-  statement = "Build the D5 Functional Decomposition Tree displaying mirrored FR and DP hierarchies, zigzag arrows, scope classification badges, and inactive DPs."
-  cites     = [source.systems_plan, source.workbench_plan]
+  statement = "Build the D5 Functional Decomposition Tree as the zigzag of the method: needs, FRs, DPs, and process variables side by side, level by level, with the walk from a need down to the selected part."
+  cites     = [source.systems_plan, source.workbench_plan, source.reader_sections]
 
   criterion "d5_mirrored_zigzag_tree" {
-    statement      = "D5 contains the exact hierarchy IDs and Go-derived hierarchy numbers of the payload in sibling-set order, showing inactive DPs dashed without children."
-    metric         = "D5 mirrored FR/DP tree matches the payload hierarchy numbers and inactive DP markings"
+    statement      = "D5 contains exactly the active FRs and DPs of the opened levels in the design order of the active snapshot, pairs each FR with the DP that controls it, opens a level only from the DP that owns it, names an FR without a DP as a gap, and draws no arrow that the payload does not declare."
+    metric         = "D5 zigzag rows match the active FRs and DPs of the payload in snapshot order with zero invented arrows"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
@@ -375,12 +375,12 @@ fr "se_d6_rtm" {
   alias     = "FR_D6"
   parent    = dp.se_diagram_builders
   need      = [need.systems_engineering_views]
-  statement = "Build the D6 Requirements Traceability Matrix (RTM) with one row per acceptance criterion (plus criterion-less FRs) tracing from stakeholder and need through FR, DP, module, PV, scenario, and evidence, with a CSV export of the rows."
-  cites     = [source.systems_plan, source.workbench_plan]
+  statement = "Build the D6 Requirements Traceability Matrix (RTM) with one row per active design parameter that traces from its requirement to the module, the place in the code, and the scenarios that check it, and a CSV export with one row per acceptance criterion (plus criterion-less FRs) from stakeholder and need to check."
+  cites     = [source.systems_plan, source.workbench_plan, source.reader_sections]
 
   criterion "d6_criterion_traceability" {
-    statement      = "D6 emits one row per criterion plus one row per FR lacking criteria, traces leaf realizing modules/PVs, marks unlinked evidence as No recorded result, and its CSV export contains exactly the displayed rows."
-    metric         = "D6 covers every active criterion and criterion-less FR with exact upstream/downstream links, honest missing-evidence labels, and a CSV export equal to the table"
+    statement      = "D6 shows every active DP with the FRs it controls, its realizing modules and PVs, and the scenarios that verify its criteria, says Not written where the model names none, and counts the criteria without a check; its CSV export holds one row per criterion plus one row per FR lacking criteria for the shown branch."
+    metric         = "D6 covers every active DP and its FRs with exact upstream and downstream links, honest gap labels, and a CSV export that covers every criterion of the shown FRs"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
@@ -394,12 +394,12 @@ fr "se_d9_module_structure" {
   alias     = "FR_D9"
   parent    = dp.se_diagram_builders
   need      = [need.systems_engineering_views]
-  statement = "Build the D9 Module Structure Diagram rendering composite containment trees with contract compartments without inventing port connectors."
-  cites     = [source.systems_plan, source.workbench_plan]
+  statement = "Build the D9 Module Structure Diagram rendering composite modules as containment boxes, declared dependencies as arrows, and a selected flow as numbered steps, with the contract of the selected module beside it, without inventing port connectors."
+  cites     = [source.systems_plan, source.workbench_plan, source.reader_sections]
 
   criterion "d9_exact_module_containment" {
-    statement      = "D9 draws one composition edge per module.contains/within relation, displays contract compartments with Not in source gaps where omitted, and infers no edges from free-text inputs/outputs."
-    metric         = "D9 containment tree exactly reflects module containment and declared contract compartments without inferred connectors"
+    statement      = "D9 draws one box per composite module around the modules of its contains and within relations, one arrow per declared dependency (an arrow that a longer path implies appears when its module is selected), and infers no edge from free-text inputs or outputs; the reading panel lists the contract fields that the model writes."
+    metric         = "D9 boxes and arrows exactly reflect declared module containment, dependencies, and flow steps without inferred connectors"
     op             = "=="
     value          = true
     under          = workload.semantic_changes
@@ -462,7 +462,7 @@ dp "se_d4_requirement_builder" {
 dp "se_d5_decomposition_builder" {
   alias          = "DP_D5"
   controls       = [fr.se_d5_decomposition_tree]
-  responsibility = "Build the mirrored FR/DP zigzag functional decomposition tree from payload hierarchy numbers and scope classifications using the tree layout."
+  responsibility = "Build the zigzag rows of the opened levels and the walk to the selected part from payload records and the snapshot order, with rows and arrows placed by the page grid."
   decision       = "selected"
   owns_state     = [state.se_d5_view]
   holds_if       = [assumption.read_only_downstream]
@@ -472,7 +472,7 @@ dp "se_d5_decomposition_builder" {
 dp "se_d6_rtm_builder" {
   alias          = "DP_D6"
   controls       = [fr.se_d6_rtm]
-  responsibility = "Build the criterion-level Requirements Traceability Matrix table and its CSV rows from payload records and verified-criteria facts."
+  responsibility = "Build the requirement-to-code table and its criterion-level CSV rows from payload records and verified-criteria facts."
   decision       = "selected"
   owns_state     = [state.se_d6_view]
   holds_if       = [assumption.read_only_downstream]
@@ -482,7 +482,7 @@ dp "se_d6_rtm_builder" {
 dp "se_d9_module_structure_builder" {
   alias          = "DP_D9"
   controls       = [fr.se_d9_module_structure]
-  responsibility = "Build the composite module containment tree with contract compartments from payload module records using the tree layout."
+  responsibility = "Build the module drawing from payload module and flow records: one lane per composite module and one layer per longest dependency chain."
   decision       = "selected"
   owns_state     = [state.se_d9_view]
   holds_if       = [assumption.read_only_downstream]
@@ -515,7 +515,7 @@ pv "pv_se_d4_requirement" {
   alias    = "PV_D4"
   realizes = [dp.se_d4_requirement_builder]
   kind     = "js_function"
-  address  = "internal/diagram/assets/workbench.js:buildRequirementDiagramSvg"
+  address  = "internal/diagram/assets/js/sediagrams.js:requirementDrawing"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -523,7 +523,7 @@ pv "pv_se_d5_decomposition" {
   alias    = "PV_D5"
   realizes = [dp.se_d5_decomposition_builder]
   kind     = "js_function"
-  address  = "internal/diagram/assets/workbench.js:buildFunctionalDecompTree"
+  address  = "internal/diagram/assets/js/zigzag.js"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -531,7 +531,7 @@ pv "pv_se_d6_rtm" {
   alias    = "PV_D6"
   realizes = [dp.se_d6_rtm_builder]
   kind     = "js_function"
-  address  = "internal/diagram/assets/workbench.js:renderRtmTable,exportRtmCsv"
+  address  = "internal/diagram/assets/js/trace.js:traceRows,traceCsv"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -539,7 +539,7 @@ pv "pv_se_d9_module_structure" {
   alias    = "PV_D9"
   realizes = [dp.se_d9_module_structure_builder]
   kind     = "js_function"
-  address  = "internal/diagram/assets/workbench.js:buildModuleStructureSvg"
+  address  = "internal/diagram/assets/js/modules.js"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -547,7 +547,7 @@ pv "pv_se_d13_measures_tree" {
   alias    = "PV_D13"
   realizes = [dp.se_d13_measures_tree_builder]
   kind     = "js_function"
-  address  = "internal/diagram/assets/workbench.js:buildMeasuresTree"
+  address  = "internal/diagram/assets/js/sediagrams.js:measuresDrawing"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -555,7 +555,7 @@ pv "pv_se_d14_junction" {
   alias    = "PV_D14"
   realizes = [dp.se_d14_junction_builder]
   kind     = "js_function"
-  address  = "internal/diagram/assets/workbench.js:buildJunctionDiagram"
+  address  = "internal/diagram/assets/js/sediagrams.js:junctionDrawing"
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -564,7 +564,7 @@ pv "pv_se_d14_junction" {
 cells "se_builders_unlisted_zero" {
   scope    = dp.se_diagram_builders
   unlisted = "none"
-  because  = "Each of the six SE diagram builders is a pure function reading only the embedded payload and the shared layout functions; no builder reads or mutates another builder's output."
+  because  = "Each of the six SE diagram builders reads only the embedded payload, the selection of the shell, and the shared layout functions; no builder reads or mutates another builder's output."
   cites    = [source.systems_plan, source.workbench_plan]
 }
 
@@ -572,7 +572,7 @@ influence {
   from             = [dp.se_d4_requirement_builder]
   to               = fr.se_d4_requirement_diagram
   effect           = "material"
-  mechanism        = "buildRequirementDiagramSvg extracts typed requirement links, inherited needs, focus presets, gap stubs, and the laned drawing."
+  mechanism        = "requirementDrawing extracts typed requirement links, inherited needs, focus presets, gap stubs, and the laned drawing."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
@@ -582,7 +582,7 @@ influence {
   from             = [dp.se_d5_decomposition_builder]
   to               = fr.se_d5_decomposition_tree
   effect           = "material"
-  mechanism        = "buildFunctionalDecompTree builds the mirrored FR/DP zigzag tree with badges and inactive markings."
+  mechanism        = "The zigzag builder decides which levels, pairs, arrows, and walk the tree shows."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
@@ -592,7 +592,7 @@ influence {
   from             = [dp.se_d6_rtm_builder]
   to               = fr.se_d6_rtm
   effect           = "material"
-  mechanism        = "renderRtmTable projects every acceptance criterion and criterion-less FR into need-to-evidence traceability rows and the CSV export."
+  mechanism        = "The trace builder projects every active DP into a requirement-to-check row and every acceptance criterion and criterion-less FR into a CSV row."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
@@ -602,7 +602,7 @@ influence {
   from             = [dp.se_d9_module_structure_builder]
   to               = fr.se_d9_module_structure
   effect           = "material"
-  mechanism        = "buildModuleStructureSvg builds the composite containment tree with contract compartments."
+  mechanism        = "The module builder decides the containment boxes, the dependency arrows, and the numbered flow steps."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
@@ -612,7 +612,7 @@ influence {
   from             = [dp.se_d13_measures_tree_builder]
   to               = fr.se_d13_measures_tree
   effect           = "material"
-  mechanism        = "buildMeasuresTree constructs the criterion allocated_from hierarchy with predicate and qualitative tags."
+  mechanism        = "measuresDrawing constructs the criterion allocated_from hierarchy with predicate and qualitative tags."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]
@@ -622,7 +622,7 @@ influence {
   from             = [dp.se_d14_junction_builder]
   to               = fr.se_d14_module_junction
   effect           = "material"
-  mechanism        = "buildJunctionDiagram lays out the payload's S/C/F/? junction kinds as scope drawings and the junction table."
+  mechanism        = "junctionDrawing lays out the payload's S/C/F/? junction kinds as scope drawings and the junction table."
   mechanism_source = "source"
   under            = workload.semantic_changes
   cites            = [source.systems_plan, source.workbench_plan]

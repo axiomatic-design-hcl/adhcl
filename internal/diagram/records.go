@@ -13,6 +13,8 @@ import (
 // Payload is the one JSON document that the page embeds. The field order is the key order of
 // the JSON, so the bytes are the same for the same design. Every list is in authored order.
 type Payload struct {
+	Language           string                  `json:"language"`
+	Fingerprint        string                  `json:"fingerprint"`
 	Files              []string                `json:"files"`
 	Design             DesignRecord            `json:"design"`
 	Sources            []SourceRecord          `json:"sources"`
@@ -37,6 +39,8 @@ type Payload struct {
 	PVs                []PVRecord              `json:"pvs"`
 	Influences         []ActiveInfluenceRecord `json:"influences"`
 	InactiveInfluences []InfluenceRecord       `json:"inactive_influences"`
+	Cells              []CellsRecord           `json:"cells"`
+	Expects            []ExpectRecord          `json:"expects"`
 	Snapshots          map[string]Snapshot     `json:"snapshots"`
 	Nav                Nav                     `json:"nav"`
 	Guide              Guide                   `json:"guide"`
@@ -278,6 +282,7 @@ type InfluenceRecord struct {
 	Mechanism       string   `json:"mechanism,omitempty"`
 	Because         string   `json:"because,omitempty"`
 	MechanismSource string   `json:"mechanism_source,omitempty"`
+	SourceLocator   string   `json:"source_locator,omitempty"`
 	Under           string   `json:"under,omitempty"`
 	HoldsIf         []string `json:"holds_if,omitempty"`
 	Cites           []string `json:"cites,omitempty"`
@@ -291,6 +296,24 @@ type InfluenceRecord struct {
 type ActiveInfluenceRecord struct {
 	InfluenceRecord
 	Idx int `json:"idx"`
+}
+
+// CellsRecord is the default effect of the unlisted cells of one sibling set.
+type CellsRecord struct {
+	Header
+	Scope    string `json:"scope"`
+	Unlisted string `json:"unlisted"`
+	Because  string `json:"because,omitempty"`
+}
+
+// ExpectRecord is an asserted classification of one scope. Order is absent when the block omits it.
+type ExpectRecord struct {
+	Header
+	Scope          string    `json:"scope"`
+	Classification string    `json:"classification"`
+	Order          *[]string `json:"order,omitempty"`
+	Basis          string    `json:"basis,omitempty"`
+	Under          string    `json:"under,omitempty"`
 }
 
 // location states where a block starts as file:line. The file is relative to the input.
@@ -661,6 +684,26 @@ func (b *builder) pvs() []PVRecord {
 	return records
 }
 
+func (b *builder) cells() []CellsRecord {
+	records := make([]CellsRecord, 0, len(b.core.Cells))
+	for _, c := range b.core.Cells {
+		records = append(records, CellsRecord{Header: b.header("cells", c.Header), Scope: string(c.Scope.Target), Unlisted: string(c.Unlisted), Because: text(c.Because)})
+	}
+	return records
+}
+
+func (b *builder) expects() []ExpectRecord {
+	records := make([]ExpectRecord, 0, len(b.core.Expects))
+	for _, e := range b.core.Expects {
+		record := ExpectRecord{Header: b.header("expect", e.Header), Scope: string(e.Scope.Target), Classification: string(e.Classification), Order: optionalRefIDs(e.Order), Under: refID(e.Under)}
+		if e.Basis != nil {
+			record.Basis = string(*e.Basis)
+		}
+		records = append(records, record)
+	}
+	return records
+}
+
 // influences expands each influence to one record for each source DP. A record whose source DP
 // and target FR are active belongs to the active snapshot and keeps its position there. Any
 // other record is inactive.
@@ -684,18 +727,19 @@ func (b *builder) influences() ([]ActiveInfluenceRecord, []InfluenceRecord) {
 
 func (b *builder) influenceRecord(influence *model.Influence, from, to model.ID) InfluenceRecord {
 	record := InfluenceRecord{
-		FromDP:    string(from),
-		ToFR:      string(to),
-		Effect:    string(influence.Effect),
-		Mechanism: text(influence.Mechanism),
-		Because:   text(influence.Because),
-		Under:     refID(influence.Under),
-		HoldsIf:   refIDs(influence.HoldsIf),
-		Cites:     refIDs(influence.Cites),
-		File:      b.relative(influence.File),
-		Line:      influence.Range.Start.Line,
-		EndLine:   influence.Range.End.Line,
-		Loc:       b.location(influence.Range),
+		FromDP:        string(from),
+		ToFR:          string(to),
+		Effect:        string(influence.Effect),
+		Mechanism:     text(influence.Mechanism),
+		Because:       text(influence.Because),
+		SourceLocator: text(influence.SourceLocator),
+		Under:         refID(influence.Under),
+		HoldsIf:       refIDs(influence.HoldsIf),
+		Cites:         refIDs(influence.Cites),
+		File:          b.relative(influence.File),
+		Line:          influence.Range.Start.Line,
+		EndLine:       influence.Range.End.Line,
+		Loc:           b.location(influence.Range),
 	}
 	if influence.MechanismSource != nil {
 		record.MechanismSource = string(*influence.MechanismSource)

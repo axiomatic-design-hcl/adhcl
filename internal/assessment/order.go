@@ -62,16 +62,8 @@ func condensedOrder(scope ScopeResult) []model.ID {
 			unitOf[member] = unit
 		}
 	}
-	unitEdges := make([][]int, len(units))
-	for from, targets := range edges {
-		for _, to := range targets {
-			if unitOf[from] != unitOf[to] {
-				unitEdges[unitOf[from]] = append(unitEdges[unitOf[from]], unitOf[to])
-			}
-		}
-	}
 	order := make([]model.ID, 0, len(dps))
-	for _, unit := range topologicalOrder(unitEdges) {
+	for _, unit := range topologicalOrder(unitEdges(edges, unitOf, len(units))) {
 		order = append(order, idsAt(dps, units[unit])...)
 	}
 	return order

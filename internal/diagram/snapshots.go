@@ -62,25 +62,39 @@ type FindingRecord struct {
 	Loc      string `json:"loc"`
 }
 
-// MatrixRecord is the assessed FR and DP matrix of one scope, in design order.
+// MatrixRecord is the assessed FR and DP matrix of one scope, in design order. Stages group
+// the DPs that can be built side by side. Trials hold one assessment for each known cross
+// influence of a sibling scope, taken as if that influence had no effect.
 // Junction is provisional when the classifier gave the scope no junction.
 type MatrixRecord struct {
-	Scope                string      `json:"scope"`
-	Label                string      `json:"label"`
-	Classification       string      `json:"classification"`
-	Junction             string      `json:"junction"`
-	JunctionProvisional  bool        `json:"junction_provisional"`
-	HasKnownCycle        bool        `json:"has_known_cycle"`
-	Cycles               [][]string  `json:"cycles"`
-	OrderedDPs           []string    `json:"ordered_dps"`
-	OrderedFRs           []string    `json:"ordered_frs"`
-	Grid                 [][]string  `json:"grid"`
-	Conflicts            [][2]string `json:"conflicts,omitempty"`
-	TotalCells           int         `json:"total_cells"`
-	MaterialCount        int         `json:"material_count"`
-	ZeroCount            int         `json:"zero_count"`
-	UnknownCount         int         `json:"unknown_count"`
-	OffDiagMaterialCount int         `json:"off_diag_material_count"`
+	Scope                string        `json:"scope"`
+	Label                string        `json:"label"`
+	Classification       string        `json:"classification"`
+	Junction             string        `json:"junction"`
+	JunctionProvisional  bool          `json:"junction_provisional"`
+	HasKnownCycle        bool          `json:"has_known_cycle"`
+	Cycles               [][]string    `json:"cycles"`
+	OrderedDPs           []string      `json:"ordered_dps"`
+	OrderedFRs           []string      `json:"ordered_frs"`
+	Stages               [][]string    `json:"stages"`
+	Grid                 [][]string    `json:"grid"`
+	Conflicts            [][2]string   `json:"conflicts,omitempty"`
+	TotalCells           int           `json:"total_cells"`
+	MaterialCount        int           `json:"material_count"`
+	ZeroCount            int           `json:"zero_count"`
+	UnknownCount         int           `json:"unknown_count"`
+	OffDiagMaterialCount int           `json:"off_diag_material_count"`
+	Trials               []TrialRecord `json:"trials,omitempty"`
+}
+
+// TrialRecord is a scope assessed without the influence of FromDP on ToFR.
+type TrialRecord struct {
+	FromDP         string     `json:"from_dp"`
+	ToFR           string     `json:"to_fr"`
+	Classification string     `json:"classification"`
+	Cycles         [][]string `json:"cycles"`
+	OrderedDPs     []string   `json:"ordered_dps"`
+	OrderedFRs     []string   `json:"ordered_frs"`
 }
 
 // ImpactRecord is the change impact of one active DP.
@@ -241,7 +255,9 @@ func (b *builder) addMatrices(snapshot *Snapshot, scopes []assessment.ScopeResul
 	for _, scope := range siblings {
 		id := string(scope.Matrix.Scope)
 		snapshot.MatrixOrder = append(snapshot.MatrixOrder, id)
-		snapshot.Matrices[id] = b.matrixRecord(scope)
+		record := b.matrixRecord(scope)
+		record.Trials = trialRecords(scope)
+		snapshot.Matrices[id] = record
 	}
 	snapshot.Master = b.matrixRecord(master)
 }
@@ -315,6 +331,7 @@ func (b *builder) matrixRecord(scope *assessment.ScopeResult) MatrixRecord {
 		Cycles:         snapshotIDLists(scope.Cycles),
 		OrderedDPs:     snapshotIDs(dps),
 		OrderedFRs:     snapshotIDs(frs),
+		Stages:         snapshotIDLists(assessment.BuildStages(*scope)),
 		Grid:           make([][]string, 0, len(frs)),
 		TotalCells:     len(frs) * len(dps),
 	}
@@ -334,6 +351,34 @@ func (b *builder) matrixRecord(scope *assessment.ScopeResult) MatrixRecord {
 	}
 	record.chooseJunction(scope.Classification)
 	return record
+}
+
+// trialRecords assesses a paired scope once without each of its known cross influences.
+func trialRecords(scope *assessment.ScopeResult) []TrialRecord {
+	if len(scope.Pairing) == 0 {
+		return nil
+	}
+	var records []TrialRecord
+	frs, dps := assessment.DisplayAxes(*scope)
+	for _, fr := range frs {
+		for _, dp := range dps {
+			cell := scope.Matrix.Cell(fr, dp)
+			if scope.Pairing[fr] == dp || cell.Effect != assessment.EffectMaterial || cell.Conflict {
+				continue
+			}
+			trial := assessment.WithoutInfluence(*scope, fr, dp)
+			trialFRs, trialDPs := assessment.DisplayAxes(trial)
+			records = append(records, TrialRecord{
+				FromDP:         string(dp),
+				ToFR:           string(fr),
+				Classification: string(trial.Classification),
+				Cycles:         snapshotIDLists(trial.Cycles),
+				OrderedDPs:     snapshotIDs(trialDPs),
+				OrderedFRs:     snapshotIDs(trialFRs),
+			})
+		}
+	}
+	return records
 }
 
 // count adds one cell to the counts of the matrix.

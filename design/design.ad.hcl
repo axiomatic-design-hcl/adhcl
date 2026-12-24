@@ -31,6 +31,10 @@ source "workbench_source_and_theme" {
   title = "Maintainer request: a raw .ad.hcl source panel and a dark mode switch for the diagram workbench"
 }
 
+source "reader_sections" {
+  title = "Maintainer request: one diagram page that serves Axiomatic Design experts, product people, and engineers, and holds only facts that adhcl derives from the .ad.hcl files"
+}
+
 source "readme" {
   title = "adhcl README and command reference"
   url   = "../README.md"
@@ -42,10 +46,10 @@ source "spec_pin" {
 }
 
 design "adhcl" {
-  boundary = "Offline, read-only Go command-line tool adhcl covering the version, validate, and diagram subcommands over requirements_hcl/core/1 files, immediate core directories, and explicit .ad.project.hcl manifests with three built-in owners. The diagram subcommand emits one self-contained interactive design workbench (seven views, an operating-context switcher, a source panel that shows the raw .ad.hcl text of a record, a light and a dark color theme, and six systems engineering diagrams: requirement diagram, functional decomposition tree, requirements traceability matrix, module structure, measures tree, and module junction). Excludes expression evaluation, network access, plugin installation, live infrastructure observation, external behavior model resolution, watch servers, SysML XMI interchange, and proof of system implementation."
+  boundary = "Offline, read-only Go command-line tool adhcl covering the version, validate, and diagram subcommands over requirements_hcl/core/1 files, immediate core directories, and explicit .ad.project.hcl manifests with three built-in owners. The diagram subcommand emits one self-contained interactive design workbench (an overview and three reader sections for product people, engineers, and Axiomatic Design readers, an operating-context switcher, a source panel that shows the raw .ad.hcl text of a record, a light and a dark color theme, and six systems engineering diagrams: requirement diagram, functional decomposition tree, requirements traceability matrix, module structure, measures tree, and module junction). Excludes expression evaluation, network access, plugin installation, live infrastructure observation, external behavior model resolution, watch servers, SysML XMI interchange, and proof of system implementation."
   level    = "architecture"
   workload = workload.semantic_changes
-  cites    = [source.axiomatic_design_doc, source.diagram_plan, source.systems_plan, source.workbench_plan, source.workbench_source_and_theme, source.readme, source.spec_pin]
+  cites    = [source.axiomatic_design_doc, source.diagram_plan, source.systems_plan, source.workbench_plan, source.workbench_source_and_theme, source.reader_sections, source.readme, source.spec_pin]
 }
 
 workload "semantic_changes" {
@@ -122,10 +126,10 @@ need "reliable_status_and_locations" {
 
 need "visual_design_diagram" {
   statement   = "Generate one self-contained, accessible, interactive HTML design workbench from any assessed model to stdout or a file, matching validate findings for every operating context and highlighting change impact."
-  why         = "Handwritten diagrams go out of date and readers need one navigable workbench for overview, board, requirements tree, design matrix, decisions, risks, and DP impact inspection."
+  why         = "Handwritten diagrams go out of date, and one page must serve readers who know Axiomatic Design and readers who do not: product people who ask what each need gets, engineers who ask what to build and what a change touches, and reviewers who read the matrices, the premises, and the findings."
   stakeholder = stakeholder.reviewer
   origin      = "source"
-  cites       = [source.diagram_plan, source.workbench_plan, source.readme]
+  cites       = [source.diagram_plan, source.workbench_plan, source.reader_sections, source.readme]
 }
 
 need "systems_engineering_views" {
@@ -159,14 +163,14 @@ constraint "pinned_core_v1" {
 
 constraint "self_contained_accessible_html" {
   kind      = "usability"
-  statement = "Output one byte-deterministic, self-contained HTML page with zero network requests, a noscript notice (the workbench requires JavaScript and prints through its print stylesheet), context-escaped model strings including JSON-in-script escaping, keyboard navigation, WCAG 2.2 AA compliance (including 390 px reflow and 4.5:1 contrast), and plain-English fixed text."
+  statement = "Output one byte-deterministic, self-contained HTML page with zero network requests (the guide may link to reading that opens only when the reader selects it), a noscript notice (the workbench requires JavaScript and prints through its print stylesheet), context-escaped model strings including JSON-in-script escaping, keyboard navigation, WCAG 2.2 AA compliance (including 390 px reflow and 4.5:1 contrast), and plain-English fixed text."
   origin    = "source"
   cites     = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }
 
 constraint "no_derived_logic_in_presentation" {
   kind      = "architecture"
-  statement = "Go derives every design fact: records, matrices, classifications, cycles, junction kinds, design orders, cell counts, impacts, verified criteria, findings and counts, inherited needs, and hierarchy numbers. The client script only indexes, filters, searches, lays out geometry, and renders; it never invents links and never shows ? as 0."
+  statement = "Go derives every design fact: records, matrices, classifications, cycles, junction kinds, design orders, cell counts, build stages, one-influence trials, impacts, verified criteria, findings and counts, inherited needs, and hierarchy numbers. The client script only indexes, filters, searches, lays out geometry, and renders; it never invents links and never shows ? as 0."
   origin    = "source"
   cites     = [source.diagram_plan, source.systems_plan, source.workbench_plan]
 }

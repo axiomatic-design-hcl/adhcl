@@ -167,12 +167,12 @@ scenario "v12_symlink_escape" {
 
 scenario "d1_diagram_stdout_and_workbench" {
   kind        = "operational"
-  verifies    = [fr.project_model_records.criterion.faithful_record_projection, fr.render_workbench_views.criterion.six_payload_faithful_views]
+  verifies    = [fr.project_model_records.criterion.faithful_record_projection, fr.render_workbench_views.criterion.payload_faithful_views]
   under       = workload.semantic_changes
-  description = "D1: Run 'adhcl diagram examples/architecture.ad.hcl' and verify one complete HTML document on stdout with the embedded payload, the seven workbench views, and empty stderr."
+  description = "D1: Run 'adhcl diagram examples/architecture.ad.hcl' and verify one complete HTML document on stdout with the embedded payload, the twelve workbench views, the six SE diagrams, and empty stderr."
   steps = [
     "Run 'adhcl diagram examples/architecture.ad.hcl'.",
-    "Expect exit code 0, empty stderr, one JSON payload element holding every declared record, and a rail listing Overview, Domain Board, Requirements Tree, Design Matrix, SE Diagrams, Decisions, and Risks and Findings.",
+    "Expect exit code 0, empty stderr, one JSON payload element holding every declared record, and the sections Overview, Product, Engineering, and Axiomatic Design.",
   ]
   cites = [source.diagram_plan, source.workbench_plan]
 }
@@ -193,7 +193,7 @@ scenario "d3_diagram_byte_determinism" {
   kind        = "operational"
   verifies    = [fr.embed_workbench_payload.criterion.deterministic_escaped_payload_document, fr.render_diagram_html.criterion.self_contained_escaped_accessible_page]
   under       = workload.semantic_changes
-  description = "D3: Run 'adhcl diagram' twice on the same model; both outputs match byte for byte with zero timestamps or external network links."
+  description = "D3: Run 'adhcl diagram' twice on the same model; both outputs match byte for byte with zero timestamps or outside resources."
   steps = [
     "Run 'adhcl diagram examples/architecture.ad.hcl' twice into two buffers.",
     "Compare buffers byte-for-byte and verify no external http/https script/stylesheet/font references appear and the payload JSON keys appear in the same order.",
@@ -342,22 +342,22 @@ scenario "w1_workbench_keyboard_and_routing" {
   kind        = "operational"
   verifies    = [fr.render_workbench_shell.criterion.keyboard_navigable_shell]
   under       = workload.semantic_changes
-  description = "W1: Drive the generated workbench by keyboard only; every view, the palette, the inspector, the guide, and the context switcher are reachable, and the URL hash restores the state."
+  description = "W1: Drive the generated workbench by keyboard only; every section and tab, the search, the reading panel, the guide, and the context switcher are reachable, and the URL hash restores the state."
   steps = [
-    "Open the generated page in a headless browser, press keys 1 to 7, Cmd/Ctrl+K, /, ?, and Esc, switch the operating context, open an inspector target, and use its back control.",
-    "Reload with the resulting URL hash and expect the same view, context, and inspector target, no console error, and no network request; export the assessed JSON and expect it to equal the payload snapshot.",
+    "Open the generated page in a headless browser, press keys 1 to 4, Cmd/Ctrl+K, /, ?, and Esc, switch the operating context, select a record, and go back.",
+    "Reload with the resulting URL hash and expect the same tab, selection, and context, no console error, and no network request; export the assessed JSON and expect it to equal the payload snapshot.",
   ]
   cites = source.workbench_plan
 }
 
 scenario "w2_matrix_unknown_cells_preserved" {
   kind        = "operational"
-  verifies    = [fr.render_workbench_views.criterion.six_payload_faithful_views]
+  verifies    = [fr.render_workbench_views.criterion.payload_faithful_views]
   under       = workload.semantic_changes
-  description = "W2: Open the Design Matrix on a model with unknown influences in each matrix mode; unknown cells display ? and never 0, and the counts equal the payload counts."
+  description = "W2: Open the matrix from FRs to DPs on a model with unknown and unwritten influences; an unknown effect is marked unknown, an unwritten pair stays empty, neither is shown as no effect, and a trial shows the classification that the payload holds for it."
   steps = [
-    "Generate a page for a model with an explicit unknown influence and open the fr_dp, ca_fr, and dp_mod modes at several scopes and depths with the impact DP set.",
-    "Expect every unknown cell to show ?, every count in the views to equal the matching payload count, and every impacted cell to match the payload impact set.",
+    "Generate a page for a model with an explicit unknown influence and open the matrix at the top level, at one inner level, and with every level open, then try the design without one cross influence.",
+    "Expect every unknown cell to carry the unknown mark, every classification and order to equal the payload value of the scope, and the trial to equal the payload trial of that influence.",
   ]
   cites = source.workbench_plan
 }
@@ -372,7 +372,7 @@ scenario "w3_payload_shape_change" {
   description       = "W3: Change a snapshot field name or shape; the navigation presets, shell, views, and the four snapshot-reading SE diagrams must change with it, while record projection, embedding, layouts, text, and the context-free diagrams stay untouched."
   steps = [
     "Rename one snapshot key in snapshots.go and observe which client functions and Go tests fail.",
-    "Expect only the navigation builder, shell, six views, and the D4, D5, D6, and D14 builders to need updates.",
+    "Expect only the navigation builder, shell, twelve views, and the D4, D5, D6, and D14 builders to need updates.",
   ]
   cites = source.workbench_plan
 }
@@ -393,10 +393,10 @@ scenario "w4_record_source_panel" {
   kind        = "operational"
   verifies    = [fr.show_record_source.criterion.record_source_panel]
   under       = workload.semantic_changes
-  description = "W4: Open an inspected record's source and a whole file from the top bar; the panel shows the payload text with the record's lines highlighted and closes by Escape before the inspector."
+  description = "W4: Open the source of a selected record and a whole file; the panel shows the payload text with the record's lines highlighted, follows the selection, and closes by Escape before the selection clears."
   steps = [
-    "Open the generated page in a headless browser, inspect a record, and activate its source control; then open the top-bar source control and pick another file.",
-    "Expect the panel to show the payload text of the file with line numbers, exactly the record's start to end lines highlighted, a first Escape to close only the panel with focus back on the source control, a second Escape to close the inspector, and no network request.",
+    "Open the generated page in a headless browser, select a record, and activate its source control; then pick another file in the panel.",
+    "Expect the panel to show the payload text of the file with line numbers, exactly the record's start to end lines highlighted, a first Escape to close only the panel, a second Escape to clear the selection, and no network request.",
   ]
   cites = source.workbench_source_and_theme
 }
@@ -410,7 +410,7 @@ scenario "w5_source_panel_change" {
   under             = workload.semantic_changes
   description       = "W5: Change how the source panel lays out or highlights lines; the panel's outcome changes, and the theme outcome must be rechecked when the change touches its colors, while the shell, the views, the embedding, the SE canvas, and the payload stay untouched."
   steps = [
-    "Change the line rendering or highlight rule of the source panel in workbench.js and workbench.css.",
+    "Change the line rendering or highlight rule of the source panel in source.js and workbench.css.",
     "Expect only the source panel checks to need updates, and the shell, view, canvas, and payload tests to pass unchanged.",
   ]
   cites = source.workbench_source_and_theme
@@ -422,7 +422,7 @@ scenario "w6_color_theme_switch" {
   under       = workload.semantic_changes
   description = "W6: Switch between the light and the dark theme; every view keeps readable contrast, the choice survives a reload, and no color literal remains outside the token sets."
   steps = [
-    "Check that both token sets in workbench.css define the same tokens, that every text and background token pair meets 4.5:1 contrast in each theme, and that workbench.js and workbench.css hold no color literal outside the token sets.",
+    "Check that both token sets in workbench.css define the same tokens, that every text and background token pair meets 4.5:1 contrast in each theme, and that the client scripts and workbench.css hold no color literal outside the token sets.",
     "Open the generated page in a headless browser with a dark system scheme and with a light one, activate the switch by pointer and by Enter, visit every view and the source panel in both themes, and reload; expect the matching data-theme and aria-pressed values, the saved choice after reload, no console error, and no network request.",
   ]
   cites = source.workbench_source_and_theme
@@ -475,10 +475,10 @@ scenario "se_canvas_navigation_and_export" {
   kind        = "operational"
   verifies    = [fr.se_diagram_canvas.criterion.usable_diagram_canvas]
   under       = workload.semantic_changes
-  description = "Operate the SE canvas by pointer and by keyboard on a model that lacks scenarios for one diagram; six tabs, pan, zoom, fit-to-view, one gap card, and a PNG export without network requests."
+  description = "Operate the SE diagrams by pointer and by keyboard on a complete model and on a small one; six tabs, pan, zoom, fit-to-view, a gap card or no tab where data is absent, and a PNG export without network requests."
   steps = [
-    "Open the SE Diagrams view in a headless browser, move through the six segmented tabs with the keyboard, zoom, pan, fit to view, and export a PNG.",
-    "Assert six tabs, working pan and zoom, a gap card for the diagram without source data, an export file that matches the visible drawing, and zero network requests.",
+    "Open the six SE diagram tabs in a headless browser with the keyboard, zoom, pan, and fit the canvas drawings to the view, and export a PNG.",
+    "Assert six tabs on the complete model, working pan and zoom, a gap card or no tab for a diagram without source data, an export file that matches the visible drawing, and zero network requests.",
   ]
   cites = source.workbench_plan
 }
@@ -502,7 +502,7 @@ scenario "se_d5_d9_d13_trees" {
   description = "Verify D5 (Functional Decomposition Tree), D9 (Module Structure Diagram), and D13 (Measures Tree) drawings."
   steps = [
     "Generate a page for a hierarchical model containing rejected DPs, composite modules, omitted invariants, and allocated_from criteria (both operational and qualitative).",
-    "Assert D5 matches payload hierarchy numbers with rejected DPs dashed, D9 draws only contains/within edges with Not in source gaps and no inferred port connectors, and D13 matches allocated_from links with qualitative criteria tagged Not measurable.",
+    "Assert D5 shows the active FRs and DPs in snapshot order and no rejected DP, D9 draws only declared containment, dependencies, and flow steps with no inferred port connectors, and D13 matches allocated_from links with qualitative criteria tagged Not measurable.",
   ]
   cites = [source.systems_plan, source.workbench_plan]
 }
@@ -511,10 +511,10 @@ scenario "se_d6_rtm_table" {
   kind        = "operational"
   verifies    = [fr.se_d6_rtm.criterion.d6_criterion_traceability]
   under       = workload.semantic_changes
-  description = "Verify D6 (Requirements Traceability Matrix) rows, links, honest missing-evidence labels, and the CSV export."
+  description = "Verify D6 (Requirements Traceability Matrix) rows, links, honest gap labels, and the CSV export."
   steps = [
     "Generate a page for a model with criteria with and without scenarios and evidence, and export the RTM as CSV.",
-    "Assert one row per criterion plus one per criterion-less FR, No recorded result where unlinked, and a CSV file whose rows equal the table rows.",
+    "Assert one table row per active DP, Not written where no link exists, and a CSV file with one row per criterion plus one per criterion-less FR.",
   ]
   cites = [source.systems_plan, source.workbench_plan]
 }
@@ -526,9 +526,9 @@ scenario "se_builder_independence_change" {
   expect_affected   = [fr.se_d6_rtm, fr.se_diagram_canvas, fr.switch_color_theme]
   expect_unaffected = [fr.se_d4_requirement_diagram, fr.se_d5_decomposition_tree, fr.se_d9_module_structure, fr.se_d13_measures_tree, fr.se_d14_module_junction, fr.se_geometric_layouts, fr.se_diagram_explanations, fr.render_workbench_views, fr.render_workbench_shell, fr.deliver_diagram_bytes]
   under             = workload.semantic_changes
-  description       = "Varying one SE diagram builder (D6 RTM) affects only D6, the shared canvas, and the theme check of its colors; the five sibling SE builders, layouts, text, and the six workbench views remain unaffected."
+  description       = "Varying one SE diagram builder (D6 RTM) affects only D6, the shared canvas, and the theme check of its colors; the five sibling SE builders, layouts, text, and the twelve workbench views remain unaffected."
   steps = [
-    "Modify the RTM row construction in workbench.js without changing payload fields or the layout functions.",
+    "Modify the RTM row construction in trace.js without changing payload fields or the layout functions.",
     "Run the client unit tests across all six builders and assert only D6 output and its canvas tab change.",
   ]
   cites = [source.axiomatic_design_doc, source.workbench_plan]

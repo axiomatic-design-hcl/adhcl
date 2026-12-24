@@ -262,7 +262,7 @@ func TestListsThatTheAppIndexesAreEmptyNotNull(t *testing.T) {
 			}
 		}
 	}
-	for _, key := range []string{"files", "sources", "workloads", "assumptions", "contexts", "stakeholders", "needs", "constraints", "active_fr_ids", "active_dp_ids", "leaf_fr_ids", "leaf_dp_ids", "decisions", "couplings", "states", "flows", "pvs", "influences", "inactive_influences"} {
+	for _, key := range []string{"files", "sources", "workloads", "assumptions", "contexts", "stakeholders", "needs", "constraints", "active_fr_ids", "active_dp_ids", "leaf_fr_ids", "leaf_dp_ids", "decisions", "couplings", "states", "flows", "pvs", "influences", "inactive_influences", "cells", "expects"} {
 		if _, isList := object[key].([]any); !isList {
 			t.Errorf("%s = %v, want a list", key, object[key])
 		}
