@@ -11,6 +11,17 @@ import (
 
 const svgNamespace = "http://www.w3.org/2000/svg"
 
+// readingLinks are the only network addresses that the page itself may name. The guide shows
+// them as links to read further; nothing is loaded from them.
+var readingLinks = []string{
+	"https://axiomatic-design-hcl.github.io/learn.html#lesson-1-the-idea-behind-axiomatic-design",
+	"https://en.wikipedia.org/wiki/Axiomatic_design",
+	"https://scispace.com/papers/design-of-software-systems-based-on-axiomatic-design-1cll9pq68v",
+	"https://scispace.com/papers/axiomatic-design-theory-for-systems-2ew81efl0d",
+	"https://scispace.com/papers/axiomatic-design-advances-and-applications-41lnfhtghu",
+	"https://github.com/axiomatic-design-hcl/spec/blob/main/docs/language.md",
+}
+
 // scriptHostileModel carries text that would end the payload script element or break
 // the JavaScript parser if it reached the page unescaped.
 const scriptHostileModel = `
@@ -118,8 +129,14 @@ func TestRenderedPageReferencesNothingOutsideItself(t *testing.T) {
 				}
 			}
 			remaining := strings.ReplaceAll(page, svgNamespace, "")
+			for _, link := range readingLinks {
+				if n := strings.Count(remaining, link); n != 1 {
+					t.Errorf("page names %s %d times, want once in the guide", link, n)
+				}
+				remaining = strings.ReplaceAll(remaining, link, "")
+			}
 
-			// Then it has none, and the only http:// text is the SVG namespace
+			// Then it has none, and the only addresses are the SVG namespace and the reading links
 			if len(found) > 0 {
 				t.Errorf("page has external references: %q", found)
 			}
@@ -127,7 +144,7 @@ func TestRenderedPageReferencesNothingOutsideItself(t *testing.T) {
 				t.Error("page has http:// text other than the SVG namespace")
 			}
 			if strings.Contains(remaining, "https://") {
-				t.Error("page has https:// text")
+				t.Error("page has https:// text other than the reading links")
 			}
 		})
 	}

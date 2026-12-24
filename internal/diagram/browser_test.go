@@ -5,11 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"html"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -18,12 +19,12 @@ import (
 	"github.com/axiomatic-design-hcl/adhcl/internal/validate"
 )
 
-// viewHashes are the routes of the workbench views. The probe opens each one through the
-// page's own hash routing.
-var viewHashes = []string{
-	"#overview", "#board", "#tree", "#matrix",
-	"#se/junction", "#se/measures", "#se/modstruct", "#se/rtm", "#se/fdecomp", "#se/reqdiag",
-	"#decisions", "#risks",
+// viewTabs are the views of the page. The probe opens each one through the page's own routing.
+var viewTabs = []string{
+	"overview",
+	"needs", "gets", "decisions",
+	"build", "modules", "trace", "whatif", "scenarios", "requirements", "measures",
+	"zigzag", "mneeds", "design", "mpv", "junctions", "premises", "findings",
 }
 
 // collectorScript runs first in the head. It records script errors, console.error calls, and
@@ -38,108 +39,151 @@ document.addEventListener("securitypolicyviolation",(e)=>p.violations.push(e.vio
 
 // probeScript runs after the app has booted. It drives the page the way a reader does and
 // posts what it saw. Every step sits in one try block, so a failure still reports the rest.
-const probeScript = `<script>(()=>{
+const probeScript = `<script>(async()=>{
 const p=window.__probe;
-const out={errors:p.errors,violations:p.violations,views:[],inspect:{found:false,opened:false,closed:false},
- source:{found:false,opened:false,text:false,highlight:false,closedFirst:false,focusBack:false,inspectorClosed:false,topOpened:false,files:0,wantFiles:0},
+const out={errors:p.errors,violations:p.violations,views:[],
+ inspect:{found:false,opened:false,addressed:false,closed:false,backRestores:false},
+ source:{found:false,opened:false,text:false,highlight:false,closedFirst:false,focusBack:false,inspectorClosed:false,files:0,wantFiles:0,picked:false},
  theme:{initial:"",toggled:false,saved:false,recolored:false,restored:false},
- contexts:[],disabledContexts:0,palette:{opened:false,results:0,closed:false},resources:[]};
-const hashes=%s;
-const root=()=>document.getElementById("view-root");
-const activeContext=()=>{const b=document.querySelector('#ctx-seg [aria-pressed="true"]');return b?b.dataset.setCtx:"";};
+ contexts:[],disabledContexts:0,contextShown:false,search:{opened:false,results:0,closed:false},
+ sections:[],guide:{opened:false,links:[],closed:false},
+ canvases:[],saved:{},trial:{offered:false,applied:false,reset:false},otherChecks:{want:false,offered:false,switched:false},panels:{opened:0,broken:[]},whatIf:{asked:0,missing:[]},resources:[]};
+const tabs=%s;
+const model=JSON.parse(document.getElementById("model-data").textContent);
+const $=(s,r)=>(r||document).querySelector(s),$$=(s,r)=>[...(r||document).querySelectorAll(s)];
+const view=$("#view"),ctx=$("#ctx"),body=document.body.classList;
 const click=(el)=>el.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
-const press=(key,extra)=>document.dispatchEvent(new KeyboardEvent("keydown",Object.assign({key,bubbles:true,cancelable:true},extra||{})));
-const open=(hash)=>{history.replaceState(null,"",hash);window.dispatchEvent(new HashChangeEvent("hashchange"));};
+const press=(key,extra)=>(document.activeElement||document.body).dispatchEvent(new KeyboardEvent("keydown",Object.assign({key,bubbles:true,cancelable:true},extra||{})));
+const open=(address)=>{history.replaceState(null,"",address);window.dispatchEvent(new PopStateEvent("popstate"));};
+// A browser ignores address changes after about 200 of them, so only the routing steps use
+// the address. The others click a control of the page, as a reader does.
+const control=document.createElement("button");
+const act=(kind,id)=>{for(const a of [...control.attributes])control.removeAttribute(a.name);control.setAttribute(kind,id);if(!control.isConnected)view.after(control);click(control);};
+const show=(tab)=>act("data-tab",tab);
+const until=(test)=>new Promise((done)=>{let n=0;const t=setInterval(()=>{if(test()||n++>40){clearInterval(t);done();}},20);});
+const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event("change",{bubbles:true}));};
 const clipped=(el)=>{for(let a=el.parentElement;a&&a!==document.body;a=a.parentElement){if(getComputedStyle(a).overflowX!=="visible")return true;}return false;};
-const widest=()=>{let best="",right=window.innerWidth;for(const el of document.querySelectorAll("body *")){const r=el.getBoundingClientRect();
- if(r.right>right&&!el.closest("#drawer,#src-panel,.modal-backdrop")&&!clipped(el)){right=r.right;best=el.tagName.toLowerCase()+(el.id?"#"+el.id:"")+"."+String(el.getAttribute("class")||"").split(" ").join(".")+" ends at "+Math.round(r.right);}}
+const widest=()=>{let best="",right=window.innerWidth+1;for(const el of $$("body *")){const r=el.getBoundingClientRect();
+ if(r.right>right&&!el.closest("#tip,#hits,dialog")&&!clipped(el)){right=r.right;best=el.tagName.toLowerCase()+(el.id?"#"+el.id:"")+"."+String(el.getAttribute("class")||"").split(" ").join(".")+" ends at "+Math.round(r.right);}}
  return best;};
-const visit=(hash)=>{open(hash);const r=root();const width=document.documentElement.scrollWidth;
- out.views.push({context:activeContext(),hash,filled:r.children.length>0&&r.textContent.trim().length>0,width,limit:window.innerWidth,widest:width>window.innerWidth?widest():""});};
+const drawn=()=>{const t=$('#sub [aria-selected="true"]');return t?t.dataset.tab:"overview";};
+const visit=(tab)=>{show(tab);out.views.push({context:ctx.value,tab,drawn:drawn(),filled:view.children.length>0&&view.textContent.trim().length>0,
+ broken:/\bundefined\b|\bNaN\b|\[object Object\]/.test(view.innerText)?(view.innerText.match(/.{0,40}(\bundefined\b|\bNaN\b|\[object Object\]).{0,40}/)||[""])[0]:"",widest:widest()});};
+const saves=[];
+HTMLAnchorElement.prototype.click=function(){saves.push({file:this.download,href:this.href});};
+const blobs=new Map(),makeURL=URL.createObjectURL;
+URL.createObjectURL=(blob)=>{const url=makeURL.call(URL,blob);blobs.set(url,blob);return url;};
+const savedText=async(selector)=>{click($(selector));const last=saves.at(-1);return last&&blobs.has(last.href)?await blobs.get(last.href).text():"";};
 try{
- for(const h of hashes)visit(h);
- for(const h of hashes){open(h);const target=root().querySelector("[data-inspect]");if(!target)continue;
-  out.inspect.found=true;click(target);
-  const drawer=document.getElementById("drawer");
-  out.inspect.opened=drawer.classList.contains("open")&&drawer.getAttribute("aria-hidden")==="false";
-  press("Escape");
-  out.inspect.closed=!drawer.classList.contains("open")&&drawer.getAttribute("aria-hidden")==="true";
-  break;}
- const model=JSON.parse(document.getElementById("model-data").textContent);
- const drawer=document.getElementById("drawer"),panel=document.getElementById("src-panel");
- const lines=()=>[...panel.querySelectorAll(".src-line")];
- outer:for(const h of hashes){open(h);
-  for(const target of root().querySelectorAll("[data-inspect]")){click(target);
-   const link=drawer.querySelector("[data-src-file]");
-   if(!link){press("Escape");continue;}
-   out.source.found=true;link.focus();click(link);
-   out.source.opened=panel.classList.contains("open")&&!panel.inert;
-   const want=model.source_texts.find((s)=>s.file===link.dataset.srcFile);
-   out.source.text=!!want&&lines().map((l)=>l.textContent).join("\n")===want.text.replace(/\n$/,"");
-   const hl=lines().map((l,i)=>l.classList.contains("hl")?i+1:0).filter(Boolean);
-   out.source.highlight=hl.length>0&&hl[0]===Number(link.dataset.srcLine)&&hl[hl.length-1]===Number(link.dataset.srcEnd)&&hl.length===hl[hl.length-1]-hl[0]+1;
-   press("Escape");
-   out.source.closedFirst=!panel.classList.contains("open")&&drawer.classList.contains("open");
-   out.source.focusBack=document.activeElement===link;
-   press("Escape");
-   out.source.inspectorClosed=!drawer.classList.contains("open");
-   break outer;}}
- click(document.getElementById("open-source-top"));
- out.source.topOpened=panel.classList.contains("open");
- out.source.files=document.querySelectorAll("#src-file option").length;
- out.source.wantFiles=model.source_texts.length;
+ for(const t of tabs)visit(t);
+ for(const t of tabs.slice(1)){open("#"+t);const target=$("[data-go]",view);if(!target)continue;
+  out.inspect.found=true;const before=location.hash;click(target);
+  out.inspect.opened=!body.contains("empty")&&!!$("#panel h2");
+  out.inspect.addressed=location.hash!==before&&location.hash.includes("/");
+  history.back();await until(()=>location.hash===before);
+  out.inspect.backRestores=location.hash===before&&body.contains("empty")&&drawn()===t;
+  click($("[data-go]",view));press("Escape");
+  out.inspect.closed=body.contains("empty")&&drawn()===t;break;}
+ const dp=model.dps.find((d)=>model.active_dp_ids.includes(d.id));
+ open("#zigzag/"+dp.id);
+ const lines=()=>$$("#panel .ln"),toggle=$("#spec");
+ out.source.found=true;click(toggle);
+ out.source.opened=body.contains("src")&&toggle.getAttribute("aria-pressed")==="true";
+ out.source.text=lines().map((l)=>$("code",l).textContent).join("\n")===model.source_texts.find((s)=>s.file===dp.file).text.replace(/\n$/,"");
+ const lit=lines().map((l,i)=>l.classList.contains("cur")?i+1:0).filter(Boolean);
+ out.source.highlight=lit[0]===dp.line&&lit.at(-1)===dp.end_line&&lit.length===dp.end_line-dp.line+1;
+ out.source.files=$$("#file option").length;out.source.wantFiles=model.source_texts.length;
  press("Escape");
- const html=document.documentElement,toggle=document.getElementById("theme-toggle");
- const bodyBg=()=>getComputedStyle(document.body).backgroundColor;
- const svgFills=()=>{open("#se/fdecomp");return [...root().querySelectorAll("svg [fill]")].map((n)=>n.getAttribute("fill")).join(" ");};
+ out.source.closedFirst=!body.contains("src")&&!body.contains("empty");
+ out.source.focusBack=document.activeElement===toggle;
+ press("Escape");out.source.inspectorClosed=body.contains("empty");
+ click(toggle);const lastFile=model.source_texts.at(-1);change($("#file"),lastFile.file);
+ out.source.picked=lines().map((l)=>$("code",l).textContent).join("\n")===lastFile.text.replace(/\n$/,"");
+ press("Escape");
+ const html=document.documentElement,theme=$("#theme-toggle");
+ const bg=()=>getComputedStyle(document.body).backgroundColor;
+ const fills=()=>{show("junctions");return $$("svg [fill]",view).map((n)=>n.getAttribute("fill")).join(" ");};
  out.theme.initial=html.dataset.theme||"";
- const firstBg=bodyBg(),firstFills=svgFills();
- click(toggle);
- out.theme.toggled=html.dataset.theme!==out.theme.initial&&toggle.getAttribute("aria-pressed")===String(html.dataset.theme==="dark");
+ const firstBg=bg(),firstFills=fills();
+ click(theme);
+ out.theme.toggled=html.dataset.theme!==out.theme.initial&&theme.getAttribute("aria-pressed")===String(html.dataset.theme==="dark");
  out.theme.saved=(()=>{try{return localStorage.getItem("adhcl.workbench.theme")===html.dataset.theme;}catch(e){return false;}})();
- out.theme.recolored=firstFills!==""&&bodyBg()!==firstBg&&svgFills()!==firstFills;
- for(const h of hashes)visit(h);
- click(toggle);
- out.theme.restored=html.dataset.theme===out.theme.initial;
- out.disabledContexts=document.querySelectorAll("#ctx-seg [data-set-ctx]:disabled").length;
- const keys=[...new Set([...document.querySelectorAll("[data-set-ctx]")].filter((b)=>!b.disabled).map((b)=>b.dataset.setCtx))];
- for(const k of keys){const b=document.querySelector('[data-set-ctx="'+k+'"]:not(:disabled)');click(b);
-  out.contexts.push({key:k,active:activeContext()===k});
-  for(const h of hashes)visit(h);}
+ out.theme.recolored=firstFills!==""&&bg()!==firstBg&&fills()!==firstFills;
+ for(const t of tabs)visit(t);
+ click(theme);out.theme.restored=html.dataset.theme===out.theme.initial;
+ out.contextShown=!ctx.hidden;
+ out.disabledContexts=$$("option:disabled",ctx).length;
+ for(const o of $$("option:not(:disabled)",ctx)){change(ctx,o.value);
+  out.contexts.push({key:o.value,active:ctx.value===o.value&&(o.value===model.nav.default_context||location.hash.endsWith("?"+o.value))});
+  for(const t of tabs)visit(t);}
+ change(ctx,model.nav.default_context);
+ const panelOf=(kind,id)=>{$("#panel").textContent="";act(kind,id);out.panels.opened++;
+  const h=$("#panel h2");if(!h||!h.textContent.trim()||h.textContent==="Questions to think about"||/\bundefined\b|\bNaN\b|\[object Object\]/.test($("#panel").innerText))out.panels.broken.push(id);};
+ for(const list of Object.values(model))if(Array.isArray(list))for(const r of list)if(r&&r.id){panelOf("data-go",r.id);for(const c of [...(r.criteria||[]),...(r.candidates||[])])panelOf("data-go",c.id);}
+ for(const i of [...model.influences,...model.inactive_influences])panelOf("data-pair",i.from_dp+">"+i.to_fr);
+ for(const f of model.frs)for(const n of f.direct_needs)panelOf("data-pair",f.id+">"+n);
+ for(const v of [...model.pvs,...model.modules])for(const d of v.realizes||[])panelOf("data-pair",v.id+">"+d);
+ show("overview");
  press("k",{ctrlKey:true});
- const modal=document.getElementById("cmd-modal");
- out.palette.opened=!modal.hidden;
- const input=document.getElementById("cmd-input");
- input.value=model.frs.length?model.frs[0].id:"a";
- input.dispatchEvent(new Event("input",{bubbles:true}));
- out.palette.results=document.querySelectorAll("#cmd-results [data-cmd-pick]").length;
- press("Escape");
- out.palette.closed=modal.hidden;
+ const q=$("#q");out.search.opened=document.activeElement===q;
+ q.value=model.frs[0].alias||model.frs[0].label;q.dispatchEvent(new Event("input",{bubbles:true}));
+ out.search.results=$$("#hits [data-go]").length;
+ press("Escape");out.search.closed=$("#hits").hidden&&document.activeElement!==q;
+ for(const n of ["1","2","3","4"]){press(n);out.sections.push($('nav [aria-current="true"]').dataset.sec);}
+ press("?");const guide=$("#guide");out.guide.opened=guide.open;
+ out.guide.links=$$("a[href]",guide).map((a)=>a.getAttribute("href"));
+ click($("[data-gclose]",guide));out.guide.closed=!guide.open;
+ for(const t of ["requirements","measures","junctions"]){show(t);
+  const rects=$$("#cv-g rect").map((r)=>["x","y","width","height"].map((a)=>Number(r.getAttribute(a))));
+  let overlaps=0;rects.forEach((a,i)=>rects.slice(i+1).forEach((b)=>{if(a[0]<b[0]+b[2]&&b[0]<a[0]+a[2]&&a[1]<b[1]+b[3]&&b[1]<a[1]+a[3])overlaps++;}));
+  const at=()=>$("#cv-g").getAttribute("transform"),start=rects.length?at():"";
+  let zoomed=false,png=false;
+  if(rects.length){click($('[data-cv="in"]'));zoomed=at()!==start;click($('[data-cv="fit"]'));
+   const n=saves.length;click($('[data-cv="png"]'));await until(()=>saves.length>n);png=saves.length>n&&saves.at(-1).href.startsWith("data:image/png");}
+  out.canvases.push({tab:t,boxes:rects.length,overlaps,zoomed,png});}
+ show("trace");const csv=await savedText("[data-csv]");
+ out.saved.csvRows=csv.trim().split("\r\n").length-1;
+ out.saved.wantRows=model.frs.filter((f)=>model.active_fr_ids.includes(f.id)).reduce((n,f)=>n+Math.max(1,f.criteria.filter((c)=>!c.under||[model.snapshots[ctx.value].context_id,model.snapshots[ctx.value].workload_id].includes(c.under)).length),0);
+ show("overview");out.saved.json=JSON.stringify(JSON.parse(await savedText("[data-json]")))===JSON.stringify(model);
+ const snap=model.snapshots[ctx.value];
+ for(const id of model.active_dp_ids){show("overview");act("data-whatif",id);out.whatIf.asked++;
+  const listed=new Set($$(".rip [data-go]",view).map((c)=>c.dataset.go));
+  const want=[...snap.impacts[id].affected_frs,...model.influences.filter((i)=>i.from_dp===id&&i.effect==="material"&&!i.under).map((i)=>i.to_fr)];
+  for(const f of new Set(want))if(!listed.has(f))out.whatIf.missing.push(id+" to "+f);}
+ show("overview");
+ const other=Object.keys(model.snapshots).find((k)=>model.snapshots[k].verified_criteria.some((c)=>!snap.verified_criteria.includes(c)));
+ if(other){out.otherChecks.want=true;const offer=$('[data-ctx="'+other+'"]',view);out.otherChecks.offered=!!offer;
+  if(offer){click(offer);out.otherChecks.switched=ctx.value===other;change(ctx,model.nav.default_context);}}
+ for(const m of Object.values(snap.matrices)){const t=(m.trials||[])[0];if(!t)continue;
+  out.trial.offered=true;act("data-pair",t.from_dp+">"+t.to_fr);click($("[data-trial]"));
+  out.trial.applied=!!$(".wif",view)&&$("#panel .reason b").textContent===t.classification;
+  click($("[data-reset]",view));out.trial.reset=!$(".wif",view);break;}
 }catch(e){p.errors.push("probe failed: "+e+" "+(e&&e.stack));}
-out.resources=performance.getEntriesByType("resource").map((e)=>e.name).filter((n)=>n!==location.href);
+out.resources=performance.getEntriesByType("resource").map((e)=>e.name).filter((n)=>n!==location.href&&!/^(blob|data):/.test(n));
 parent.postMessage(JSON.stringify(out),"*");})();</script>`
 
 // probeFrame loads the page in an iframe of the tested width, because a headless
-// window cannot be narrower than 500 px. The page posts its result to this frame.
+// window cannot be narrower than 500 px. The page posts its result to this frame, and the
+// frame hands it to the test server, because the policy of the page allows no request.
 const probeFrame = `<!doctype html><body style="margin:0"><iframe src="page.html" width="%d" height="900" style="border:0"></iframe>
-<script>addEventListener("message",e=>{const pre=document.createElement("pre");pre.id="probe";pre.textContent=e.data;document.body.append(pre);});</script></body>`
-
-var probeOutput = regexp.MustCompile(`(?s)<pre id="probe">(.*?)</pre>`)
+<script>addEventListener("message",(e)=>fetch("result",{method:"POST",body:e.data}));</script></body>`
 
 type probeView struct {
-	Context string
-	Hash    string
-	Filled  bool
-	Width   int
-	Limit   int
-	Widest  string
+	Context, Tab, Drawn, Broken, Widest string
+	Filled                              bool
+}
+
+type probeCanvas struct {
+	Tab             string
+	Boxes, Overlaps int
+	Zoomed, PNG     bool
 }
 
 type probeResult struct {
 	Errors     []string
 	Violations []string
 	Views      []probeView
-	Inspect    struct{ Found, Opened, Closed bool }
+	Inspect    struct{ Found, Opened, Addressed, Closed, BackRestores bool }
 	Source     sourceProbe
 	Theme      struct {
 		Initial                             string
@@ -149,19 +193,40 @@ type probeResult struct {
 		Key    string
 		Active bool
 	}
+	ContextShown     bool
 	DisabledContexts int
-	Palette          struct {
+	Search           struct {
 		Opened  bool
 		Results int
 		Closed  bool
+	}
+	Sections []string
+	Guide    struct {
+		Opened, Closed bool
+		Links          []string
+	}
+	Canvases []probeCanvas
+	Saved    struct {
+		CSVRows, WantRows int
+		JSON              bool
+	}
+	Trial       struct{ Offered, Applied, Reset bool }
+	OtherChecks struct{ Want, Offered, Switched bool }
+	WhatIf      struct {
+		Asked   int
+		Missing []string
+	}
+	Panels struct {
+		Opened int
+		Broken []string
 	}
 	Resources []string
 }
 
 // sourceProbe is what the probe saw of the source panel.
 type sourceProbe struct {
-	Found, Opened, Text, Highlight, ClosedFirst, FocusBack, InspectorClosed, TopOpened bool
-	Files, WantFiles                                                                   int
+	Found, Opened, Text, Highlight, ClosedFirst, FocusBack, InspectorClosed, Picked bool
+	Files, WantFiles                                                                int
 }
 
 func chromiumPath() string {
@@ -174,18 +239,30 @@ func chromiumPath() string {
 }
 
 // browserCase is one design with its operating contexts. Contexts are assessed; Blocked
-// contexts have no assessment, so the page lists them as unavailable.
+// contexts have no assessment, so the page lists them as unavailable. Absent views have no
+// records in the design, so the page does not offer them.
 type browserCase struct {
 	request validate.Request
 	assess  []string
 	blocked []string
+	absent  []string
 }
 
 func browserCases() []browserCase {
 	root := filepath.Join("..", "..")
 	return []browserCase{
-		{request: validate.Request{Path: filepath.Join(root, "examples", "architecture.ad.hcl"), Profile: "source"}},
-		{request: validate.Request{Path: filepath.Join(root, "examples", "minimal.ad.hcl"), Profile: "source"}},
+		{
+			request: fixtureRequest("reader.ad.hcl"),
+			assess:  []string{"context.busy"},
+		},
+		{
+			request: validate.Request{Path: filepath.Join(root, "examples", "architecture.ad.hcl"), Profile: "source"},
+			absent:  []string{"decisions"},
+		},
+		{
+			request: validate.Request{Path: filepath.Join(root, "examples", "minimal.ad.hcl"), Profile: "source"},
+			absent:  []string{"decisions", "modules", "mpv", "premises"},
+		},
 		{
 			request: validate.Request{Path: filepath.Join(root, "testdata", "spec", "examples", "requirements_hcl.ad.hcl"), Profile: "source"},
 			assess:  []string{"context.semantic_changes"},
@@ -217,15 +294,16 @@ func TestBrowserWorkbenchSmoke(t *testing.T) {
 	for _, c := range browserCases() {
 		for _, width := range []int{390, 1280} {
 			t.Run(fmt.Sprintf("%s@%d", filepath.Base(c.request.Path), width), func(t *testing.T) {
+				t.Parallel()
 				// Given a rendered page with the probe appended
 				payload, err := Build(c.runs(), unconditionalKey)
 				if err != nil {
 					t.Fatal(err)
 				}
-				dir := withProbe(t, payload)
+				page := withProbe(t, payload)
 
 				// When a browser loads it at the viewport width and the probe drives it
-				result := runProbe(t, browser, dir, width)
+				result := runProbe(t, browser, page, width)
 
 				// Then the page ran without errors, rendered every view in every context and theme, and stayed offline
 				assertProbe(t, c, result)
@@ -244,15 +322,15 @@ func TestBrowserOpensInTheSystemColorScheme(t *testing.T) {
 		t.Skip("no Chromium on PATH: the browser theme test did not run")
 	}
 	// Given a rendered page and no saved theme choice
-	c := browserCases()[1]
+	c := browserCases()[2]
 	payload, err := Build(c.runs(), unconditionalKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := withProbe(t, payload)
+	page := withProbe(t, payload)
 
 	// When a browser with a dark system scheme loads it
-	result := runProbe(t, browser, dir, 1280, "--blink-settings=preferredColorScheme=0")
+	result := runProbe(t, browser, page, 1280, "--blink-settings=preferredColorScheme=0")
 
 	// Then the page opens in the dark theme, and the switch still works
 	if result.Theme.Initial != "dark" {
@@ -263,7 +341,8 @@ func TestBrowserOpensInTheSystemColorScheme(t *testing.T) {
 
 func assertProbe(t *testing.T, c browserCase, result probeResult) {
 	t.Helper()
-	for _, message := range result.Errors {
+	slices.Sort(result.Errors)
+	for _, message := range slices.Compact(result.Errors) {
 		t.Errorf("page error: %s", message)
 	}
 	for _, violation := range result.Violations {
@@ -273,111 +352,179 @@ func assertProbe(t *testing.T, c browserCase, result probeResult) {
 		t.Errorf("page requested a resource: %s", resource)
 	}
 	assertViews(t, c, result.Views)
-	if !result.Inspect.Found || !result.Inspect.Opened || !result.Inspect.Closed {
-		t.Errorf("inspector: %+v, want found, opened by click, and closed by Escape", result.Inspect)
+	if i := result.Inspect; !i.Found || !i.Opened || !i.Addressed || !i.BackRestores || !i.Closed {
+		t.Errorf("reading panel: %+v, want found, opened by click, named in the address, undone by Back, and closed by Escape", i)
 	}
-	if s := result.Source; !s.Found || !s.Opened || !s.Text || !s.Highlight || !s.ClosedFirst || !s.FocusBack || !s.InspectorClosed {
-		t.Errorf("source panel from the inspector: %+v, want found, opened with the file text and exactly the record's lines highlighted, closed by the first Escape with focus back on its control, and the inspector closed by the second", s)
+	if s := result.Source; !s.Found || !s.Opened || !s.Text || !s.Highlight || !s.ClosedFirst || !s.FocusBack || !s.InspectorClosed || !s.Picked {
+		t.Errorf("source panel: %+v, want opened with the file text and exactly the record's lines highlighted, closed by the first Escape with focus back on its control, the selection cleared by the second, and another file shown when picked", s)
 	}
-	if s := result.Source; !s.TopOpened || s.WantFiles == 0 || s.Files != s.WantFiles {
-		t.Errorf("source panel from the top bar: %+v, want opened with one file choice per source text", s)
+	if s := result.Source; s.WantFiles == 0 || s.Files != s.WantFiles {
+		t.Errorf("source panel offers %d files, want %d", s.Files, s.WantFiles)
 	}
 	if th := result.Theme; !th.Toggled || !th.Saved || !th.Recolored || !th.Restored {
 		t.Errorf("theme switch: %+v, want toggled with aria-pressed, saved, page and SVG colors changed, and switched back", th)
 	}
+	if p := result.Panels; p.Opened == 0 || len(p.Broken) > 0 {
+		t.Errorf("reading panel: opened %d records and pairs, and these have no text of their own: %q", p.Opened, p.Broken)
+	}
 	assertContexts(t, c, result)
-	if palette := result.Palette; !palette.Opened || palette.Results == 0 || !palette.Closed {
-		t.Errorf("palette: %+v, want opened by Ctrl+K, results for a query, and closed by Escape", palette)
+	if s := result.Search; !s.Opened || s.Results == 0 || !s.Closed {
+		t.Errorf("search: %+v, want focused by Ctrl+K, results for a query, and closed by Escape", s)
+	}
+	if want := []string{"overview", "product", "eng", "ad"}; !slices.Equal(result.Sections, want) {
+		t.Errorf("keys 1 to 4 opened %q, want %q", result.Sections, want)
+	}
+	if g := result.Guide; !g.Opened || !g.Closed || !slices.Equal(g.Links, readingLinks) {
+		t.Errorf("guide: %+v, want opened by ?, closed by its button, and only the links %q", g, readingLinks)
+	}
+	assertTools(t, c, result)
+}
+
+// assertTools requires that the drawings, the exports, and the what-if trial work.
+func assertTools(t *testing.T, c browserCase, result probeResult) {
+	t.Helper()
+	for _, canvas := range result.Canvases {
+		if slices.Contains(c.absent, canvas.Tab) {
+			continue
+		}
+		if canvas.Boxes == 0 || canvas.Overlaps > 0 || !canvas.Zoomed || !canvas.PNG {
+			t.Errorf("drawing %+v, want boxes that do not overlap, zoom, and a PNG export", canvas)
+		}
+	}
+	if saved := result.Saved; saved.CSVRows != saved.WantRows || saved.WantRows == 0 || !saved.JSON {
+		t.Errorf("exports: %+v, want one CSV row for each criterion or requirement without one, and the payload as JSON", saved)
+	}
+	if trial := result.Trial; trial.Offered && (!trial.Applied || !trial.Reset) {
+		t.Errorf("trial: %+v, want the delivered classification shown, then reset", trial)
+	}
+	if w := result.WhatIf; w.Asked == 0 || len(w.Missing) > 0 {
+		t.Errorf("what if: asked about %d parameters, and these written effects are not listed: %q", w.Asked, w.Missing)
+	}
+	if other := result.OtherChecks; other.Want && (!other.Offered || !other.Switched) {
+		t.Errorf("checks in another context: %+v, want the overview to name that context and to switch to it", other)
 	}
 }
 
-// assertViews requires that every view hash was visited in every context, with content and
-// without horizontal page overflow.
+// assertViews requires that every view was visited in every context, with content, without
+// broken text, and without horizontal page overflow, and that only absent views are not offered.
 func assertViews(t *testing.T, c browserCase, views []probeView) {
 	t.Helper()
 	for _, view := range views {
+		want := view.Tab
+		if slices.Contains(c.absent, view.Tab) {
+			want = "overview"
+		}
+		if view.Drawn != want {
+			t.Errorf("%s in %q shows %s, want %s", view.Tab, view.Context, view.Drawn, want)
+		}
 		if !view.Filled {
-			t.Errorf("%s in %q has an empty view root", view.Hash, view.Context)
+			t.Errorf("%s in %q is empty", view.Tab, view.Context)
 		}
-		if view.Width > view.Limit {
-			t.Errorf("%s in %q is wider than the viewport: %d > %d (widest element: %s)", view.Hash, view.Context, view.Width, view.Limit, view.Widest)
+		if view.Broken != "" {
+			t.Errorf("%s in %q has broken text: %q", view.Tab, view.Context, view.Broken)
+		}
+		if view.Widest != "" {
+			t.Errorf("%s in %q is wider than the viewport: %s", view.Tab, view.Context, view.Widest)
 		}
 	}
-	// One pass runs before any switch, one in the other color theme, then one follows each enabled context button.
-	wantVisits := len(viewHashes) * (3 + len(c.assess))
-	if len(views) != wantVisits {
-		t.Errorf("visited %d views, want %d", len(views), wantVisits)
-	}
-	for _, hash := range viewHashes {
-		if !slices.ContainsFunc(views, func(v probeView) bool { return v.Hash == hash }) {
-			t.Errorf("view %s was never visited", hash)
-		}
+	// One pass runs before any switch, one in the other color theme, then one follows each enabled context.
+	if want := len(viewTabs) * (3 + len(c.assess)); len(views) != want {
+		t.Errorf("visited %d views, want %d", len(views), want)
 	}
 }
 
 func assertContexts(t *testing.T, c browserCase, result probeResult) {
 	t.Helper()
 	if want := 1 + len(c.assess); len(result.Contexts) != want {
-		t.Errorf("clicked %d enabled contexts, want %d: %+v", len(result.Contexts), want, result.Contexts)
+		t.Errorf("chose %d available contexts, want %d: %+v", len(result.Contexts), want, result.Contexts)
 	}
-	for _, clicked := range result.Contexts {
-		if !clicked.Active {
-			t.Errorf("clicking %s did not make it the active context", clicked.Key)
+	for _, chosen := range result.Contexts {
+		if !chosen.Active {
+			t.Errorf("choosing %s did not make it the active context", chosen.Key)
 		}
 	}
 	if result.DisabledContexts != len(c.blocked) {
-		t.Errorf("%d disabled context buttons, want %d", result.DisabledContexts, len(c.blocked))
+		t.Errorf("%d disabled contexts, want %d", result.DisabledContexts, len(c.blocked))
+	}
+	if want := len(c.assess)+len(c.blocked) > 0; result.ContextShown != want {
+		t.Errorf("context switch shown = %t, want %t", result.ContextShown, want)
 	}
 }
 
+// withProbe renders the payload as a page that has the probe attached.
 func withProbe(t *testing.T, payload Payload) string {
 	t.Helper()
 	var out bytes.Buffer
 	if err := Render(&out, payload); err != nil {
 		t.Fatal(err)
 	}
-	hashes, err := json.Marshal(viewHashes)
+	tabs, err := json.Marshal(viewTabs)
 	if err != nil {
 		t.Fatal(err)
 	}
 	content := out.String()
 	for _, edit := range [][2]string{
 		{"<head>", "<head>" + collectorScript},
-		{"</body>", fmt.Sprintf(probeScript, hashes) + "</body>"},
+		{"</body>", fmt.Sprintf(probeScript, tabs) + "</body>"},
 	} {
 		if !strings.Contains(content, edit[0]) {
 			t.Fatalf("the page has no %s to attach the probe to", edit[0])
 		}
 		content = strings.Replace(content, edit[0], edit[1], 1)
 	}
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "page.html"), []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return dir
+	return content
 }
 
-func runProbe(t *testing.T, browser, dir string, width int, flags ...string) probeResult {
+// serveProbe serves the page in a frame of the given width. The probe's result arrives on
+// the returned channel.
+func serveProbe(t *testing.T, page string, width int) (string, <-chan []byte) {
 	t.Helper()
-	file := filepath.Join(dir, "frame.html")
-	if err := os.WriteFile(file, []byte(fmt.Sprintf(probeFrame, width)), 0o600); err != nil {
-		t.Fatal(err)
+	results := make(chan []byte, 1)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /frame.html", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, probeFrame, width)
+	})
+	mux.HandleFunc("GET /page.html", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, page)
+	})
+	mux.HandleFunc("POST /result", func(_ http.ResponseWriter, r *http.Request) {
+		if body, err := io.ReadAll(r.Body); err == nil {
+			results <- body
+		}
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return server.URL + "/frame.html", results
+}
+
+// runProbe opens the page in a headless browser and waits for the probe's result.
+func runProbe(t *testing.T, browser, page string, width int, flags ...string) probeResult {
+	t.Helper()
+	url, results := serveProbe(t, page, width)
+	ctx, stop := context.WithTimeout(context.Background(), 90*time.Second)
+	args := append([]string{"--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--remote-debugging-port=0", "--user-data-dir=" + t.TempDir(), "--window-size=1400,1000"}, flags...)
+	command := exec.CommandContext(ctx, browser, append(args, url)...)
+	// An interrupt lets the browser close its own processes before its profile is removed.
+	command.Cancel = func() error { return command.Process.Signal(os.Interrupt) }
+	command.WaitDelay = 10 * time.Second
+	if err := command.Start(); err != nil {
+		t.Fatalf("browser did not start: %v", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	profile := t.TempDir()
-	args := append([]string{"--headless=new", "--disable-gpu", "--no-sandbox", "--user-data-dir=" + profile, "--window-size=1400,1000", "--virtual-time-budget=5000", "--dump-dom"}, flags...)
-	command := exec.CommandContext(ctx, browser, append(args, "file://"+file)...)
-	dom, err := command.Output()
-	if err != nil {
-		t.Fatalf("browser failed: %v", err)
-	}
-	match := probeOutput.FindSubmatch(dom)
-	if match == nil {
-		t.Fatal("the probe did not run")
+	exited := make(chan error, 1)
+	go func() { exited <- command.Wait() }()
+	var body []byte
+	select {
+	case body = <-results:
+		stop()
+		<-exited
+	case err := <-exited:
+		stop()
+		t.Fatalf("the browser ended before the probe reported: %v", err)
 	}
 	var result probeResult
-	if err := json.Unmarshal([]byte(html.UnescapeString(string(match[1]))), &result); err != nil {
+	if err := json.Unmarshal(body, &result); err != nil {
 		t.Fatal(err)
 	}
 	return result

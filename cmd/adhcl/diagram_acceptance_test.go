@@ -17,6 +17,16 @@ const (
 	selfModelCandidate    = "decision.assessment_contracts.candidate.go_hcl_target"
 )
 
+// readingLinks are the only network addresses that a page may name: the further reading of its guide.
+var readingLinks = []string{
+	"https://axiomatic-design-hcl.github.io/learn.html#lesson-1-the-idea-behind-axiomatic-design",
+	"https://en.wikipedia.org/wiki/Axiomatic_design",
+	"https://scispace.com/papers/design-of-software-systems-based-on-axiomatic-design-1cll9pq68v",
+	"https://scispace.com/papers/axiomatic-design-theory-for-systems-2ew81efl0d",
+	"https://scispace.com/papers/axiomatic-design-advances-and-applications-41lnfhtghu",
+	"https://github.com/axiomatic-design-hcl/spec/blob/main/docs/language.md",
+}
+
 // workbenchPayload holds the payload fields that the acceptance cases read.
 type workbenchPayload struct {
 	Contexts []struct {
@@ -53,8 +63,11 @@ func requireWorkbenchPage(t *testing.T, page string) workbenchPayload {
 		t.Fatal("page has no restrictive content security policy")
 	}
 	external := strings.ReplaceAll(page, svgNamespace, "")
+	for _, link := range readingLinks {
+		external = strings.ReplaceAll(external, link, "")
+	}
 	if strings.Contains(external, "http://") || strings.Contains(external, "https://") {
-		t.Fatal("page names a network address")
+		t.Fatal("page names a network address other than the reading links of its guide")
 	}
 	start := strings.Index(page, modelDataOpen) + len(modelDataOpen)
 	end := strings.Index(page[start:], "</script>")

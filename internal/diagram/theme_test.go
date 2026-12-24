@@ -34,10 +34,10 @@ func withoutTokenSets(t *testing.T, css string) string {
 }
 
 func TestNoColorIsWrittenOutsideTheThemeTokens(t *testing.T) {
-	// Given the stylesheet without its token sets, the app script, and the page template
+	// Given the stylesheet without its token sets, the page scripts, and the page template
 	sources := map[string]string{
 		"workbench.css":       withoutTokenSets(t, stylesheet),
-		"workbench.js":        appScript,
+		"the scripts":         pageScript,
 		"workbench.html.tmpl": pageSource,
 	}
 
@@ -120,23 +120,20 @@ func TestBothThemesDefineEveryColorToken(t *testing.T) {
 
 func TestThemeTokenPairsMeetTheirContrast(t *testing.T) {
 	// Given the text and background token pairs that the page draws, with WCAG 2.2 minimums:
-	// 4.5:1 for text and 3:1 for the zero-cell symbol, which is a graphic
+	// 4.5:1 for text and 3:1 for matrix marks, which are graphics
 	text := [][2]string{
-		{"ink", "bg"}, {"ink", "surface"}, {"ink", "surface-subtle"}, {"ink", "surface-hover"}, {"ink", "surface-sunken"}, {"ink", "surface-well"}, {"ink", "warn-bg"},
-		{"ink-secondary", "bg"}, {"ink-secondary", "surface"}, {"ink-secondary", "surface-subtle"},
-		{"ink-muted", "bg"}, {"ink-muted", "surface"}, {"ink-muted", "surface-subtle"}, {"ink-muted", "surface-sunken"}, {"ink-muted", "accent-bg-soft"},
-		{"ok-ink", "ok-bg"}, {"ok-ink", "ok-bg-soft"}, {"warn-ink", "warn-bg"}, {"warn-ink", "warn-bg-soft"},
-		{"danger-ink", "danger-bg"}, {"danger-ink", "danger-bg-soft"}, {"accent-ink", "accent-bg"}, {"accent-ink", "accent-bg-soft"}, {"accent-ink", "surface"},
-		{"purple-ink", "purple-bg"}, {"unk-ink", "unk-bg"},
-		{"on-ink", "ink"}, {"on-ink", "ink-hover"}, {"on-ink-muted", "ink"}, {"on-ink-soft", "ink"},
-		{"on-solid", "danger-solid"}, {"on-solid", "accent-solid"}, {"on-solid", "accent-solid-hover"},
-		{"accent-ink-strong", "accent-bg"}, {"accent-ink-strong", "accent-bg-soft"},
-		{"ok-ink-mid", "ok-bg-soft"}, {"ok-ink-mid", "surface"}, {"warn-ink-mid", "warn-bg-soft"}, {"warn-ink-mid", "surface"},
-		{"warn-ink-strong", "warn-bg-soft"}, {"danger-ink-mid", "danger-bg-soft"}, {"danger-ink-mid", "accent-bg-soft"},
-		{"indigo-ink", "indigo-bg"}, {"ink-slate", "surface"}, {"ink-slate", "accent-bg-soft"}, {"ink-tertiary", "surface"},
-		{"cell-unk-ink", "cell-unk-bg"},
+		{"ink", "paper"}, {"ink", "sheet"}, {"ink", "sunk"}, {"ink", "wash"}, {"ink", "hi"},
+		{"ink2", "paper"}, {"ink2", "sheet"}, {"ink2", "sunk"},
+		{"ink3", "paper"}, {"ink3", "sheet"}, {"ink3", "sunk"},
+		{"ink", "what-bg"}, {"ink", "how-bg"}, {"ink", "prem-bg"}, {"ink", "back-bg"},
+		{"ink2", "what-bg"}, {"ink2", "how-bg"}, {"ink2", "prem-bg"}, {"ink2", "back-bg"},
+		{"what", "paper"}, {"what", "sheet"}, {"what", "sunk"}, {"what", "what-bg"},
+		{"how", "paper"}, {"how", "sheet"}, {"how", "sunk"}, {"how", "how-bg"},
+		{"back", "paper"}, {"back", "sheet"}, {"back", "sunk"}, {"back", "back-bg"},
+		{"prem", "paper"}, {"prem", "sheet"}, {"prem", "sunk"}, {"prem", "prem-bg"},
+		{"on", "ink"}, {"on", "what"}, {"on", "how"}, {"on", "back"}, {"on", "prem"},
 	}
-	graphic := [][2]string{{"cell-zero-ink", "surface"}}
+	graphic := [][2]string{{"m-ctrl", "sheet"}, {"m-aff", "sheet"}, {"m-none", "sheet"}, {"back", "wash"}}
 
 	// When each pair is measured in each theme
 	for theme, tokens := range map[string]map[string]string{"light": lightTokens(t), "dark": darkTokens(t)} {
